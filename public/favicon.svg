@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#0D0D0D" />
+  <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="15.25" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1.5" />
+  <!-- Three-dot chat bubble formed by rising steam -->
+  <rect x="20" y="9" width="28" height="16" rx="8" fill="#FFCC00" />
+  <circle cx="28" cy="17" r="1.85" fill="#0D0D0D" />
+  <circle cx="34" cy="17" r="1.85" fill="#0D0D0D" />
+  <circle cx="40" cy="17" r="1.85" fill="#0D0D0D" />
+  <!-- Steam flow transforming into chat bubble -->
+  <path
+    d="M27.5 31.5C25.5 29 30.5 27.5 28.5 24"
+    stroke="#FFCC00"
+    stroke-width="2.4"
+    stroke-linecap="round"
+  />
+  <!-- Minimalist cutting chai glass -->
+  <path
+    d="M17.5 34.5H42.5L38.7 52.8C38.4 54.1 37.3 55 36 55H24C22.7 55 21.6 54.1 21.3 52.8L17.5 34.5Z"
+    stroke="#FFFFFF"
+    stroke-width="2.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M19.3 41.5H40.7"
+    stroke="#FFCC00"
+    stroke-opacity="0.75"
+    stroke-width="2"
+    stroke-linecap="round"
+  />
+  <path
+    d="M26 45.5L26.9 51.5M34 45.5L33.1 51.5"
+    stroke="#FFFFFF"
+    stroke-opacity="0.35"
+    stroke-width="1.75"
+    stroke-linecap="round"
+  />
+</svg>
