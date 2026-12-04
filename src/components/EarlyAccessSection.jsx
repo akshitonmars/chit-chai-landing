@@ -1,144 +1,165 @@
-import React, { useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, CheckCircle2, Info } from 'lucide-react';
+import { useState } from 'react';
+import { motion } from 'framer-motion';
+import { ArrowRight, CheckCircle2, Sparkles } from 'lucide-react';
+import { supabase } from '../lib/supabase';
 
 const INTEREST_OPTIONS = [
-  'Launching a Social Stall',
-  'Joining local Sub-Stalls',
-  'Private invite-only Stalls',
+  { id: 'member', label: 'Join local Stalls' },
+  { id: 'keeper', label: 'Start a community' },
+  { id: 'both', label: 'Both' },
 ];
 
 export function EarlyAccessSection() {
-  const [panelOpen, setPanelOpen] = useState(false);
-  const [selectedInterest, setSelectedInterest] = useState(INTEREST_OPTIONS[0]);
-  const [previewDone, setPreviewDone] = useState(false);
+  const [email, setEmail] = useState('');
+  const [interest, setInterest] = useState('both');
+  const [status, setStatus] = useState('idle'); // idle | loading | success | duplicate | error
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const handleOpen = () => {
-    setPanelOpen(true);
-    setPreviewDone(false);
-  };
-
-  const handlePreviewConfirm = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setPreviewDone(true);
+    const trimmed = email.trim().toLowerCase();
+
+    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setStatus('error');
+      setErrorMsg('Please enter a valid email address.');
+      return;
+    }
+
+    if (!supabase) {
+      setStatus('error');
+      setErrorMsg('Waitlist service is not configured yet. Please try again later.');
+      return;
+    }
+
+    setStatus('loading');
+    setErrorMsg('');
+
+    const { error } = await supabase
+      .from('early_access')
+      .insert([{ email: trimmed, interest }]);
+
+    if (error) {
+      if (error.code === '23505') {
+        setStatus('duplicate');
+      } else {
+        setStatus('error');
+        setErrorMsg('Something went wrong. Please try again.');
+      }
+      return;
+    }
+
+    setStatus('success');
+    setEmail('');
   };
 
   return (
-    <section id="early-access" className="border-b border-white/10 py-20 sm:py-24 lg:py-28">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+    <section id="early-access" className="py-24 sm:py-32 px-5 sm:px-8 border-t border-white/[0.06]">
+      <div className="max-w-3xl mx-auto text-center">
         <motion.div
           initial={{ opacity: 0, y: 18 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, margin: '-80px' }}
-          transition={{ duration: 0.45, ease: 'easeOut' }}
-          className="rounded-[32px] border border-white/12 bg-[#1A1A1A] px-6 py-12 text-center sm:px-12 sm:py-16"
+          transition={{ duration: 0.55 }}
         >
-          <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-[#FFCC00]/30 bg-[#FFCC00]/10 px-3.5 py-1 font-mono text-[11px] uppercase tracking-[0.18em] text-[#FFCC00]">
-            Upcoming Mobile Platform
-          </div>
+          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFCC00]/10 border border-[#FFCC00]/20 text-[#FFCC00] text-xs font-medium tracking-wide uppercase mb-6">
+            <Sparkles className="w-3.5 h-3.5" />
+            Early Access
+          </span>
 
-          <h2 className="mx-auto mt-5 max-w-2xl font-display text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl">
+          <h2 className="text-3xl sm:text-5xl font-bold tracking-tight text-white leading-[1.1]">
             Your next community starts here.
           </h2>
 
-          <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-[#A0A0A0] sm:text-lg">
+          <p className="mt-5 text-base sm:text-lg text-[#A0A0A0] max-w-xl mx-auto leading-relaxed">
             Be among the first to experience a different way to connect.
           </p>
+        </motion.div>
 
-          <div className="mt-8 flex justify-center">
-            <button
-              type="button"
-              onClick={handleOpen}
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-[#FFCC00] px-7 py-3.5 text-sm font-semibold text-[#0D0D0D] transition-all duration-200 hover:bg-[#ffd633] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FFCC00] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1A1A1A]"
-            >
-              <span>Join the Early Access List</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </div>
-
-          <AnimatePresence>
-            {panelOpen && (
-              <motion.div
-                initial={{ opacity: 0, y: 10, height: 0 }}
-                animate={{ opacity: 1, y: 0, height: 'auto' }}
-                exit={{ opacity: 0, y: 6, height: 0 }}
-                transition={{ duration: 0.25 }}
-                className="mx-auto mt-8 max-w-lg overflow-hidden text-left"
+        <motion.div
+          initial={{ opacity: 0, y: 18 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: '-60px' }}
+          transition={{ duration: 0.55, delay: 0.1 }}
+          className="mt-10 bg-[#1A1A1A] border border-white/[0.08] rounded-2xl p-6 sm:p-8 text-left"
+        >
+          {status === 'success' || status === 'duplicate' ? (
+            <div className="flex flex-col items-center text-center py-6">
+              <div className="w-12 h-12 rounded-full bg-[#FFCC00]/15 border border-[#FFCC00]/30 flex items-center justify-center mb-4">
+                <CheckCircle2 className="w-6 h-6 text-[#FFCC00]" />
+              </div>
+              <h3 className="text-xl font-semibold text-white">
+                {status === 'duplicate'
+                  ? "You're already on the list"
+                  : "You're on the Early Access list"}
+              </h3>
+              <p className="mt-2 text-sm text-[#A0A0A0] max-w-md">
+                {status === 'duplicate'
+                  ? 'We already have your email reserved for the Chit Chai rollout. Stay tuned.'
+                  : 'Thank you for joining. We will reach out as Stalls open up in your area.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setStatus('idle')}
+                className="mt-6 text-xs font-medium text-[#FFCC00] hover:underline cursor-pointer"
               >
-                <div className="rounded-2xl border border-white/12 bg-[#0D0D0D] p-5 sm:p-6">
-                  {!previewDone ? (
-                    <form onSubmit={handlePreviewConfirm} className="space-y-4">
-                      <div className="flex items-start gap-2.5 rounded-xl border border-[#FFCC00]/25 bg-[#FFCC00]/8 p-3 text-xs leading-relaxed text-white/90">
-                        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#FFCC00]" />
-                        <span>
-                          <strong>Frontend preview notice:</strong> The early-access waitlist
-                          backend is not live yet. This interactive preview does not collect, save,
-                          or transmit email addresses.
-                        </span>
-                      </div>
-
-                      <div>
-                        <p className="text-xs font-medium text-[#A0A0A0]">
-                          How do you plan to use Chit Chai?
-                        </p>
-                        <div className="mt-2.5 flex flex-wrap gap-2">
-                          {INTEREST_OPTIONS.map((option) => (
-                            <button
-                              key={option}
-                              type="button"
-                              onClick={() => setSelectedInterest(option)}
-                              className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
-                                selectedInterest === option
-                                  ? 'border-[#FFCC00] bg-[#FFCC00]/15 text-[#FFCC00]'
-                                  : 'border-white/10 bg-[#1A1A1A] text-[#A0A0A0] hover:text-white'
-                              }`}
-                            >
-                              {option}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-3 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => setPanelOpen(false)}
-                          className="text-xs font-medium text-[#A0A0A0] hover:text-white"
-                        >
-                          Close
-                        </button>
-                        <button
-                          type="submit"
-                          className="rounded-full border border-[#FFCC00]/40 bg-[#FFCC00]/15 px-4 py-2 text-xs font-semibold text-[#FFCC00] transition-colors hover:bg-[#FFCC00] hover:text-[#0D0D0D]"
-                        >
-                          Preview Early Access Status
-                        </button>
-                      </div>
-                    </form>
-                  ) : (
-                    <div className="space-y-3">
-                      <div className="flex items-center gap-2 text-sm font-semibold text-white">
-                        <CheckCircle2 className="h-4 w-4 text-[#FFCC00]" />
-                        <span>Waitlist registration opens soon</span>
-                      </div>
-                      <p className="text-xs leading-relaxed text-[#A0A0A0]">
-                        Selected interest: <span className="text-white">{selectedInterest}</span>.
-                        No personal information or email address was stored—backend signups will
-                        open alongside the upcoming mobile beta release.
-                      </p>
+                Register another email
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} noValidate className="space-y-5">
+              <div>
+                <label className="block text-xs font-medium uppercase tracking-wider text-[#A0A0A0] mb-2.5">
+                  How do you plan to use Chit Chai?
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {INTEREST_OPTIONS.map((opt) => {
+                    const active = interest === opt.id;
+                    return (
                       <button
+                        key={opt.id}
                         type="button"
-                        onClick={() => setPanelOpen(false)}
-                        className="text-xs font-medium text-[#FFCC00] hover:underline"
+                        onClick={() => setInterest(opt.id)}
+                        className={`px-3.5 py-2.5 rounded-xl text-sm font-medium border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#FFCC00]/15 border-[#FFCC00] text-[#FFCC00]'
+                            : 'bg-[#0D0D0D] border-white/[0.08] text-[#A0A0A0] hover:text-white hover:border-white/20'
+                        }`}
                       >
-                        Done
+                        {opt.label}
                       </button>
-                    </div>
-                  )}
+                    );
+                  })}
                 </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-3">
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (status === 'error') setStatus('idle');
+                  }}
+                  placeholder="you@example.com"
+                  aria-label="Email address"
+                  required
+                  className="flex-1 bg-[#0D0D0D] border border-white/[0.1] rounded-xl px-4 py-3.5 text-sm text-white placeholder-[#A0A0A0]/60 focus:outline-none focus:border-[#FFCC00] transition-colors"
+                />
+                <button
+                  type="submit"
+                  disabled={status === 'loading'}
+                  className="inline-flex items-center justify-center gap-2 bg-[#FFCC00] hover:bg-[#FFD633] disabled:opacity-60 text-[#0D0D0D] font-semibold text-sm px-6 py-3.5 rounded-xl transition-colors cursor-pointer shrink-0"
+                >
+                  {status === 'loading' ? 'Joining...' : 'Join the Early Access List'}
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+
+              {status === 'error' && errorMsg && (
+                <p className="text-xs text-red-400">{errorMsg}</p>
+              )}
+            </form>
+          )}
         </motion.div>
       </div>
     </section>
