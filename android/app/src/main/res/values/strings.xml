@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Chit Chai</string>
+    <string name="title_activity_main">Chit Chai</string>
+    <string name="package_name">com.chitchai.app</string>
+    <string name="custom_url_scheme">com.chitchai.app</string>
+</resources>
