@@ -2,7 +2,6 @@ import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { Network } from '@capacitor/network';
-import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { Toast } from '@capacitor/toast';
 
@@ -26,12 +25,6 @@ export function initNativeBridge() {
       }
     } catch {
       // StatusBar customization unavailable on some Android versions (edge-to-edge)
-    }
-
-    try {
-      await SplashScreen.hide();
-    } catch {
-      // Ignore if splash already hidden
     }
 
     try {
