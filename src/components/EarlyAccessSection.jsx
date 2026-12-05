@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, CheckCircle2, Sparkles } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { hapticImpact, hapticNotify, NotificationType } from '../lib/capacitor';
 
 const INTEREST_OPTIONS = [
   { id: 'member', label: 'Join local Stalls' },
@@ -42,18 +41,15 @@ export function EarlyAccessSection() {
     if (error) {
       if (error.code === '23505') {
         setStatus('duplicate');
-        hapticNotify(NotificationType.Warning);
       } else {
         setStatus('error');
         setErrorMsg('Something went wrong. Please try again.');
-        hapticNotify(NotificationType.Error);
       }
       return;
     }
 
     setStatus('success');
     setEmail('');
-    hapticNotify(NotificationType.Success);
   };
 
   return (
@@ -122,10 +118,7 @@ export function EarlyAccessSection() {
                       <button
                         key={opt.id}
                         type="button"
-                        onClick={() => {
-                          setInterest(opt.id);
-                          hapticImpact();
-                        }}
+                        onClick={() => setInterest(opt.id)}
                         className={`px-3.5 py-2.5 rounded-xl text-sm font-medium border transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#FFCC00]/15 border-[#FFCC00] text-[#FFCC00]'

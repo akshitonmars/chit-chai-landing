@@ -1,6 +1,6 @@
 # Chit Chai — TALK
 
-Official landing website and Capacitor Android hybrid application for **Chit Chai**, an upcoming native mobile messaging and community platform — *the GitHub of Social Groups*.
+Official landing website and **100% Native Kotlin** Android application for **Chit Chai**, an upcoming native mobile messaging and community platform — *the GitHub of Social Groups*.
 
 Chit Chai combines private 1-on-1 messaging with location-aware public communities called **Stalls**. Growing groups can branch into focused **Sub-Stalls** so local chapters, specialized threads, and marketplaces thrive without drowning out everyday conversations.
 
@@ -9,8 +9,8 @@ Chit Chai combines private 1-on-1 messaging with location-aware public communiti
 ## Tech Stack
 
 - **Web Frontend:** React 18 (JavaScript), Vite 6, Tailwind CSS 3, Framer Motion, Lucide React
-- **Waitlist Backend:** Supabase (`@supabase/supabase-js`)
-- **Hybrid Mobile Runtime:** Capacitor 9 (`@capacitor/core`, `@capacitor/android`, and official `@capacitor/*` plugins)
+- **Native Android App (`android/`):** Kotlin 2.2, Jetpack Compose (Material 3), AndroidX Core SplashScreen, Chrome Custom Tabs (`androidx.browser`), Kotlin Coroutines, Gradle Kotlin DSL
+- **Waitlist Backend:** Supabase (`early_access` table via `@supabase/supabase-js` on web and native `HttpURLConnection` REST client on Android)
 - **CI/CD & Hosting:** Vercel (`https://chitchai.vercel.app`) & GitHub Actions Android APK Releases
 
 ---
@@ -20,33 +20,33 @@ Chit Chai combines private 1-on-1 messaging with location-aware public communiti
 ```text
 chit-chai-landing/
 ├── .github/workflows/
-│   └── android-apk.yml          # Builds Debug & Release APKs and publishes GitHub Releases
-├── android/                     # Native Android project generated with Capacitor
+│   └── android-apk.yml              # Builds pure Kotlin Debug & Release APKs and publishes GitHub Releases
+├── android/                         # Pure Native Kotlin + Jetpack Compose Android app (com.chitchai.app)
+│   ├── gradle/libs.versions.toml    # Gradle Version Catalog
+│   ├── build.gradle.kts
+│   ├── settings.gradle.kts
+│   └── app/
+│       ├── build.gradle.kts
+│       └── src/main/
+│           ├── AndroidManifest.xml
+│           ├── java/com/chitchai/app/
+│           │   ├── MainActivity.kt
+│           │   ├── data/
+│           │   │   ├── ChitChaiData.kt
+│           │   │   └── EarlyAccessClient.kt
+│           │   └── ui/
+│           │       ├── components/ChitChaiComponents.kt
+│           │       ├── screens/
+│           │       │   ├── AccessScreen.kt
+│           │       │   ├── ConceptScreen.kt
+│           │       │   ├── DiscoverScreen.kt
+│           │       │   └── HomeScreen.kt
+│           │       └── theme/Theme.kt
+│           └── res/
 ├── public/
 │   ├── favicon.svg
 │   └── og-image.svg
-├── src/
-│   ├── components/
-│   │   ├── ChitChaiLogo.jsx
-│   │   ├── ConceptSection.jsx
-│   │   ├── DiscoverSection.jsx
-│   │   ├── EarlyAccessSection.jsx
-│   │   ├── Footer.jsx
-│   │   ├── HeroSection.jsx
-│   │   ├── Navbar.jsx
-│   │   ├── NotFoundView.jsx
-│   │   ├── PrivacySection.jsx
-│   │   ├── ProblemSection.jsx
-│   │   └── ProductMockup.jsx
-│   ├── data/
-│   │   └── landingData.js
-│   ├── lib/
-│   │   ├── capacitor.js         # Native StatusBar, SplashScreen, Back button, Network, Haptics
-│   │   └── supabase.js          # Supabase waitlist client
-│   ├── App.jsx
-│   ├── index.css
-│   └── main.jsx
-├── capacitor.config.json        # Configured for https://chitchai.vercel.app
+├── src/                             # React + Vite web landing page
 ├── index.html
 ├── tailwind.config.js
 ├── vercel.json
@@ -55,7 +55,7 @@ chit-chai-landing/
 
 ---
 
-## Local Development
+## Web Development
 
 ```bash
 # Install dependencies
@@ -69,18 +69,18 @@ npm run build
 
 # Lint source files
 npm run lint
-
-# Build web bundle and sync Android Capacitor project
-npm run cap:sync
 ```
 
 ---
 
-## Android Hybrid App (Capacitor)
+## Native Android App (`android/`)
 
-- **App ID:** `com.chitchai.app`
-- **Live Server URL:** Configured in `capacitor.config.json` (`server.url: "https://chitchai.vercel.app"`).
-- **Plugins Included:** 30 official `@capacitor/*` plugins (including 29 Android native plugin modules synced via Capacitor: `action-sheet`, `app`, `app-launcher`, `barcode-scanner`, `browser`, `camera`, `clipboard`, `device`, `dialog`, `file-transfer`, `file-viewer`, `filesystem`, `geolocation`, `google-maps`, `haptics`, `inappbrowser`, `keyboard`, `local-notifications`, `motion`, `network`, `preferences`, `privacy-screen`, `push-notifications`, `screen-orientation`, `screen-reader`, `share`, `splash-screen`, `status-bar`, `text-zoom`, `toast`).
+The Android application is built natively in Kotlin and Jetpack Compose with:
+
+- **No WebView/Capacitor wrapper:** Instant startup, `EdgeToEdge`, Material 3 dark surface palette (`#0D0D0D`, `#1A1A1A`, `#FFCC00`), AndroidX Core `SplashScreen`, and custom Compose `Canvas` brand emblem.
+- **Interactive Stalls & Tree Explorer:** Switch Sub-Stalls (`main`, `extreme`, `chandigarh`, `marketplace`), inspect the **Car Guys** hierarchy tree, and explore broad zone community pins with haptic feedback.
+- **Native Early Access Integration:** Submits signups natively over HTTPS to Supabase REST (`early_access`), handling validation, duplicate-email detection (`23505`), and offline/error states cleanly.
+- **Chrome Custom Tabs & Share Sheet:** Opens `https://chitchai.vercel.app` natively in Custom Tabs or shares via Android's native share sheet.
 
 ---
 
@@ -88,18 +88,15 @@ npm run cap:sync
 
 `.github/workflows/android-apk.yml` runs on pushes to `main`, `v*` tags, pull requests, and manual workflow dispatches:
 
-1. Lints and builds the Vite web bundle (`npm run lint && npm run build`).
-2. Syncs the Android Capacitor project (`npx cap sync android`).
-3. Builds both **Debug** and **Release** APKs (`./gradlew assembleDebug assembleRelease`).
-4. Uploads workflow artifacts and attaches `.apk` binaries to **GitHub Releases**.
+1. Lints and builds the React + Vite web bundle.
+2. Compiles native Kotlin **Debug** and **Release** (R8-minified & resource-shrunk) APKs via `./gradlew assembleDebug assembleRelease`.
+3. Uploads workflow artifacts and attaches `.apk` binaries to **GitHub Releases**.
 
 ### Optional Signing Secrets
 
-For consistent Play Store / release upgrades signed with your own keystore, add these GitHub repository secrets:
+For consistent release upgrades signed with your own keystore, add these GitHub repository secrets:
 
 - `ANDROID_KEYSTORE_BASE64` — Base64-encoded `.jks` keystore file
 - `ANDROID_KEYSTORE_PASSWORD`
 - `ANDROID_KEY_ALIAS`
 - `ANDROID_KEY_PASSWORD`
-
-When unset, CI generates a transient signing keystore so release APKs remain cleanly signed for testing.

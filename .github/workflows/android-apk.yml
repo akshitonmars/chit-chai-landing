@@ -21,18 +21,27 @@ permissions:
 
 jobs:
   build-android-apk:
-    name: Build Chit Chai APK
+    name: Build Native Chit Chai APK
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - name: Set up Node.js & verify web landing build
         uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: 'npm'
+
+      - name: Lint and build web frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -55,23 +64,9 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          key: ${{ runner.os }}-gradle-native-${{ hashFiles('android/**/*.gradle*', 'android/gradle/libs.versions.toml', 'android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
-            ${{ runner.os }}-gradle-
-
-      - name: Install npm dependencies
-        run: npm ci
-
-      - name: Lint and build web bundle
-        run: |
-          npm run lint
-          npm run build
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-
-      - name: Sync Capacitor Android project
-        run: npx cap sync android
+            ${{ runner.os }}-gradle-native-
 
       - name: Prepare Android release keystore
         id: keystore
@@ -113,17 +108,17 @@ jobs:
             TAG_NAME="${GITHUB_REF#refs/tags/}"
             CLEAN_VER="${TAG_NAME#v}"
             FILE_LABEL="$TAG_NAME"
-            RELEASE_TITLE="Chit Chai ${TAG_NAME}"
+            RELEASE_TITLE="Chit Chai Native ${TAG_NAME}"
           elif [ -n "$INPUT_TAG" ]; then
             TAG_NAME="$INPUT_TAG"
             CLEAN_VER="${TAG_NAME#v}"
             FILE_LABEL="$TAG_NAME"
-            RELEASE_TITLE="Chit Chai ${TAG_NAME}"
+            RELEASE_TITLE="Chit Chai Native ${TAG_NAME}"
           else
             TAG_NAME="android-latest"
             CLEAN_VER="1.0.${GITHUB_RUN_NUMBER}"
             FILE_LABEL="latest"
-            RELEASE_TITLE="Chit Chai Android APK (Latest)"
+            RELEASE_TITLE="Chit Chai Native Android APK (Latest)"
           fi
           echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
           echo "version_name=$CLEAN_VER" >> "$GITHUB_OUTPUT"
@@ -132,28 +127,11 @@ jobs:
           echo "ANDROID_VERSION_CODE=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
           echo "ANDROID_VERSION_NAME=${CLEAN_VER}" >> "$GITHUB_ENV"
 
-      - name: Configure Gradle Maven Central mirror
-        run: |
-          mkdir -p ~/.gradle/init.d
-          cat << 'EOF' > ~/.gradle/init.d/maven-mirror.gradle
-          allprojects {
-              buildscript {
-                  repositories.withType(MavenArtifactRepository).configureEach { repo ->
-                      if (repo.url.toString().contains('repo.maven.apache.org')) {
-                          repo.setUrl('https://maven-central.storage-download.googleapis.com/maven2/')
-                      }
-                  }
-              }
-              repositories.withType(MavenArtifactRepository).configureEach { repo ->
-                  if (repo.url.toString().contains('repo.maven.apache.org')) {
-                      repo.setUrl('https://maven-central.storage-download.googleapis.com/maven2/')
-                  }
-              }
-          }
-          EOF
-
-      - name: Build Debug & Release APKs with Gradle
+      - name: Build Native Debug & Release APKs with Gradle
         working-directory: android
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug assembleRelease --no-daemon --max-workers=2
@@ -169,7 +147,7 @@ jobs:
       - name: Upload APK build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: chitchai-android-apks
+          name: chitchai-native-android-apks
           path: apk-out/*.apk
           retention-days: 30
 
@@ -185,10 +163,11 @@ jobs:
           make_latest: 'true'
           generate_release_notes: true
           body: |
-            Official **Chit Chai** Android Hybrid APK built via Capacitor (`com.chitchai.app`) connected to [`https://chitchai.vercel.app`](https://chitchai.vercel.app).
+            Official **100% Native Kotlin & Jetpack Compose** Android application for **Chit Chai** (`com.chitchai.app`).
 
             - **Version:** `${{ steps.version.outputs.version_name }}` (build `${{ github.run_number }}`)
             - **Signing:** `${{ steps.keystore.outputs.signing_mode }}`
+            - **Architecture:** Pure Kotlin, Jetpack Compose, Material 3, AndroidX SplashScreen, Coroutines & native Supabase REST integration (zero WebView/Capacitor wrapper)
             - **Files:** `ChitChai-${{ steps.version.outputs.file_label }}-release.apk` and `ChitChai-${{ steps.version.outputs.file_label }}-debug.apk`
           files: |
             apk-out/*.apk

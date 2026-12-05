@@ -9,7 +9,6 @@ import { PrivacySection } from './components/PrivacySection';
 import { EarlyAccessSection } from './components/EarlyAccessSection';
 import { Footer } from './components/Footer';
 import { NotFoundView } from './components/NotFoundView';
-import { initNativeBridge } from './lib/capacitor';
 
 function isHomePath(pathname) {
   return pathname === '/' || pathname === '/index.html';
@@ -21,11 +20,7 @@ export default function App() {
   useEffect(() => {
     const onPopState = () => setPathname(window.location.pathname);
     window.addEventListener('popstate', onPopState);
-    const cleanupBridge = initNativeBridge();
-    return () => {
-      window.removeEventListener('popstate', onPopState);
-      cleanupBridge();
-    };
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   const handleReturnHome = () => {
