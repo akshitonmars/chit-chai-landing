@@ -75,6 +75,7 @@ import com.chitchai.app.ui.theme.ChitBackground
 import com.chitchai.app.ui.theme.ChitBorderStrong
 import com.chitchai.app.ui.theme.ChitBorderSubtle
 import com.chitchai.app.ui.theme.ChitSurface
+import com.chitchai.app.ui.theme.ChitSurfaceElevated
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
 import kotlinx.coroutines.launch
