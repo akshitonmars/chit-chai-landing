@@ -132,11 +132,31 @@ jobs:
           echo "ANDROID_VERSION_CODE=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
           echo "ANDROID_VERSION_NAME=${CLEAN_VER}" >> "$GITHUB_ENV"
 
+      - name: Configure Gradle Maven Central mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat << 'EOF' > ~/.gradle/init.d/maven-mirror.gradle
+          allprojects {
+              buildscript {
+                  repositories.withType(MavenArtifactRepository).configureEach { repo ->
+                      if (repo.url.toString().contains('repo.maven.apache.org')) {
+                          repo.setUrl('https://maven-central.storage-download.googleapis.com/maven2/')
+                      }
+                  }
+              }
+              repositories.withType(MavenArtifactRepository).configureEach { repo ->
+                  if (repo.url.toString().contains('repo.maven.apache.org')) {
+                      repo.setUrl('https://maven-central.storage-download.googleapis.com/maven2/')
+                  }
+              }
+          }
+          EOF
+
       - name: Build Debug & Release APKs with Gradle
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug assembleRelease --no-daemon
+          ./gradlew assembleDebug assembleRelease --no-daemon --max-workers=2
 
       - name: Collect APK artifacts
         run: |
