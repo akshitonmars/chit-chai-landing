@@ -80,7 +80,7 @@ npm run cap:sync
 
 - **App ID:** `com.chitchai.app`
 - **Live Server URL:** Configured in `capacitor.config.json` (`server.url: "https://chitchai.vercel.app"`).
-- **Plugins Included:** 31 official `@capacitor/*` plugins (including 30 Android native plugin modules synced via Capacitor: `action-sheet`, `app`, `app-launcher`, `background-runner`, `barcode-scanner`, `browser`, `camera`, `clipboard`, `device`, `dialog`, `file-transfer`, `file-viewer`, `filesystem`, `geolocation`, `google-maps`, `haptics`, `inappbrowser`, `keyboard`, `local-notifications`, `motion`, `network`, `preferences`, `privacy-screen`, `push-notifications`, `screen-orientation`, `screen-reader`, `share`, `splash-screen`, `status-bar`, `text-zoom`, `toast`).
+- **Plugins Included:** 30 official `@capacitor/*` plugins (including 29 Android native plugin modules synced via Capacitor: `action-sheet`, `app`, `app-launcher`, `barcode-scanner`, `browser`, `camera`, `clipboard`, `device`, `dialog`, `file-transfer`, `file-viewer`, `filesystem`, `geolocation`, `google-maps`, `haptics`, `inappbrowser`, `keyboard`, `local-notifications`, `motion`, `network`, `preferences`, `privacy-screen`, `push-notifications`, `screen-orientation`, `screen-reader`, `share`, `splash-screen`, `status-bar`, `text-zoom`, `toast`).
 
 ---
 
