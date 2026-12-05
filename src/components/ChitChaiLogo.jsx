@@ -1,69 +1,16 @@
 import React from 'react';
 
 /**
- * Scalable Chit Chai brand mark:
- * A minimalist chai glass with rising steam transforming into a three-dot chat bubble.
+ * Chit Chai scalloped brand emblem served directly from processed brand mark PNG.
  */
-export function ChitChaiMark({ className = 'h-9 w-9', showFrame = false }) {
+export function ChitChaiMark({ className = 'h-9 w-9' }) {
   return (
-    <svg
-      viewBox="0 0 64 64"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className={className}
+    <img
+      src="/logo.png"
+      alt=""
       aria-hidden="true"
-    >
-      {showFrame && (
-        <>
-          <rect width="64" height="64" rx="16" fill="#F6F6F4" />
-          <rect
-            x="0.75"
-            y="0.75"
-            width="62.5"
-            height="62.5"
-            rx="15.25"
-            stroke="#0D0D0D"
-            strokeOpacity="0.14"
-            strokeWidth="1.5"
-          />
-        </>
-      )}
-      {/* Three-dot chat bubble formed by rising steam */}
-      <rect x="20" y="9" width="28" height="16" rx="8" fill="#FFCC00" />
-      <circle cx="28" cy="17" r="1.85" fill="#0D0D0D" />
-      <circle cx="34" cy="17" r="1.85" fill="#0D0D0D" />
-      <circle cx="40" cy="17" r="1.85" fill="#0D0D0D" />
-
-      {/* Rising steam curve connecting glass to bubble */}
-      <path
-        d="M27.5 31.5C25.5 29 30.5 27.5 28.5 24"
-        stroke="#D99B00"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-      />
-
-      {/* Minimalist chai glass */}
-      <path
-        d="M17.5 34.5H42.5L38.7 52.8C38.4 54.1 37.3 55 36 55H24C22.7 55 21.6 54.1 21.3 52.8L17.5 34.5Z"
-        stroke="#0D0D0D"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M19.3 41.5H40.7"
-        stroke="#D99B00"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-      <path
-        d="M26 45.5L26.9 51.5M34 45.5L33.1 51.5"
-        stroke="#0D0D0D"
-        strokeOpacity="0.32"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-      />
-    </svg>
+      className={`${className} shrink-0 object-contain select-none`}
+    />
   );
 }
 
@@ -73,7 +20,7 @@ export function ChitChaiLogo({ showTagline = false, size = 'md' }) {
 
   return (
     <div className="inline-flex items-center gap-2.5 select-none">
-      <ChitChaiMark className={markSize} showFrame />
+      <ChitChaiMark className={markSize} />
       <div className="flex items-center gap-2">
         <span className={`font-display font-bold tracking-tight text-[#0D0D0D] ${wordmarkSize}`}>
           Chit Chai

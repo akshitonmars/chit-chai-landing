@@ -5,7 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -35,19 +35,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chitchai.app.BuildConfig
+import com.chitchai.app.R
 import com.chitchai.app.ui.theme.ChitAccent
 import com.chitchai.app.ui.theme.ChitAccentMuted
 import com.chitchai.app.ui.theme.ChitAccentText
@@ -63,92 +59,12 @@ fun ChitChaiLogoMark(
     modifier: Modifier = Modifier,
     size: Dp = 36.dp,
 ) {
-    Canvas(modifier = modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
-        val s = minOf(w, h) / 64f
-
-        // Crisp light rounded tile matching white theme
-        drawRoundRect(
-            color = ChitSurface,
-            topLeft = Offset.Zero,
-            size = this.size,
-            cornerRadius = CornerRadius(16f * s, 16f * s),
-        )
-        drawRoundRect(
-            color = ChitBorderStrong,
-            topLeft = Offset(0.75f * s, 0.75f * s),
-            size = Size(w - 1.5f * s, h - 1.5f * s),
-            cornerRadius = CornerRadius(15.25f * s, 15.25f * s),
-            style = Stroke(width = 1.4f * s),
-        )
-
-        // Steam three-dot chat bubble
-        drawRoundRect(
-            color = ChitAccent,
-            topLeft = Offset(20f * s, 9f * s),
-            size = Size(28f * s, 16f * s),
-            cornerRadius = CornerRadius(8f * s, 8f * s),
-        )
-        val dotRadius = 1.85f * s
-        drawCircle(color = ChitTextPrimary, radius = dotRadius, center = Offset(28f * s, 17f * s))
-        drawCircle(color = ChitTextPrimary, radius = dotRadius, center = Offset(34f * s, 17f * s))
-        drawCircle(color = ChitTextPrimary, radius = dotRadius, center = Offset(40f * s, 17f * s))
-
-        // Steam swirl connecting glass to bubble
-        val steamPath = Path().apply {
-            moveTo(27.5f * s, 31.5f * s)
-            cubicTo(25.5f * s, 29f * s, 30.5f * s, 27.5f * s, 28.5f * s, 24f * s)
-        }
-        drawPath(
-            path = steamPath,
-            color = Color(0xFFD99B00),
-            style = Stroke(width = 2.4f * s, cap = StrokeCap.Round),
-        )
-
-        // Minimalist cutting chai glass in high-contrast ink
-        val glassPath = Path().apply {
-            moveTo(17.5f * s, 34.5f * s)
-            lineTo(42.5f * s, 34.5f * s)
-            lineTo(38.7f * s, 52.8f * s)
-            cubicTo(38.4f * s, 54.1f * s, 37.3f * s, 55f * s, 36f * s, 55f * s)
-            lineTo(24f * s, 55f * s)
-            cubicTo(22.7f * s, 55f * s, 21.6f * s, 54.1f * s, 21.3f * s, 52.8f * s)
-            close()
-        }
-        drawPath(
-            path = glassPath,
-            color = ChitTextPrimary,
-            style = Stroke(
-                width = 2.4f * s,
-                cap = StrokeCap.Round,
-                join = StrokeJoin.Round,
-            ),
-        )
-
-        // Chai level line & glass flutes
-        drawLine(
-            color = Color(0xFFEAB308),
-            start = Offset(19.3f * s, 41.5f * s),
-            end = Offset(40.7f * s, 41.5f * s),
-            strokeWidth = 2f * s,
-            cap = StrokeCap.Round,
-        )
-        drawLine(
-            color = ChitTextPrimary.copy(alpha = 0.28f),
-            start = Offset(26f * s, 45.5f * s),
-            end = Offset(26.9f * s, 51.5f * s),
-            strokeWidth = 1.7f * s,
-            cap = StrokeCap.Round,
-        )
-        drawLine(
-            color = ChitTextPrimary.copy(alpha = 0.28f),
-            start = Offset(34f * s, 45.5f * s),
-            end = Offset(33.1f * s, 51.5f * s),
-            strokeWidth = 1.7f * s,
-            cap = StrokeCap.Round,
-        )
-    }
+    Image(
+        painter = painterResource(id = R.drawable.chitchai_logo),
+        contentDescription = "Chit Chai logo",
+        contentScale = ContentScale.Fit,
+        modifier = modifier.size(size),
+    )
 }
 
 @Composable
