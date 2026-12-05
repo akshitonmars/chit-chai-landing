@@ -46,6 +46,8 @@ import com.chitchai.app.data.ChitChaiRepository
 import com.chitchai.app.ui.components.ChitCard
 import com.chitchai.app.ui.components.SectionEyebrow
 import com.chitchai.app.ui.theme.ChitAccent
+import com.chitchai.app.ui.theme.ChitAccentMuted
+import com.chitchai.app.ui.theme.ChitAccentText
 import com.chitchai.app.ui.theme.ChitBackground
 import com.chitchai.app.ui.theme.ChitBorderStrong
 import com.chitchai.app.ui.theme.ChitBorderSubtle
@@ -101,13 +103,13 @@ fun ConceptScreen(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(ChitAccent.copy(alpha = 0.14f))
+                                .background(ChitAccentMuted)
                                 .padding(horizontal = 8.dp, vertical = 3.dp),
                         ) {
                             Text(
                                 text = item.badge,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = ChitAccent,
+                                color = ChitAccentText,
                             )
                         }
                     }
@@ -115,7 +117,7 @@ fun ConceptScreen(
                     Text(
                         text = item.title,
                         style = MaterialTheme.typography.labelMedium,
-                        color = ChitAccent,
+                        color = ChitAccentText,
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
@@ -133,7 +135,7 @@ fun ConceptScreen(
                 Icon(
                     imageVector = Icons.Rounded.AccountTree,
                     contentDescription = null,
-                    tint = ChitAccent,
+                    tint = ChitAccentText,
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -203,7 +205,7 @@ fun ConceptScreen(
                         Text(
                             text = "${node.keepers} Keepers",
                             style = MaterialTheme.typography.labelSmall,
-                            color = ChitAccent,
+                            color = ChitAccentText,
                         )
                     }
                     Text(
@@ -222,7 +224,7 @@ fun ConceptScreen(
                             Icon(
                                 imageVector = Icons.Rounded.CheckCircle,
                                 contentDescription = null,
-                                tint = ChitAccent,
+                                tint = ChitAccentText,
                                 modifier = Modifier.size(15.dp),
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -254,7 +256,7 @@ private fun TreeNodeRow(
             .padding(start = if (isChild) 14.dp else 0.dp)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
-        color = if (selected) ChitAccent.copy(alpha = 0.14f) else ChitBackground,
+        color = if (selected) ChitAccentMuted else ChitBackground,
         border = BorderStroke(
             1.dp,
             if (selected) ChitAccent else ChitBorderSubtle,
@@ -270,13 +272,13 @@ private fun TreeNodeRow(
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                 ),
-                color = if (selected) ChitAccent else ChitTextSecondary,
+                color = if (selected) ChitAccentText else ChitTextSecondary,
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.5.sp),
-                    color = if (selected) ChitAccent else ChitTextPrimary,
+                    color = ChitTextPrimary,
                 )
                 Text(
                     text = subtitle,
@@ -288,7 +290,7 @@ private fun TreeNodeRow(
                 modifier = Modifier
                     .size(8.dp)
                     .clip(CircleShape)
-                    .background(if (selected) ChitAccent else ChitSurface),
+                    .background(if (selected) ChitAccentText else ChitSurface),
             )
         }
     }

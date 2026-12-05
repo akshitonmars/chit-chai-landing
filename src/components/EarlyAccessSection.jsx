@@ -53,7 +53,7 @@ export function EarlyAccessSection() {
   };
 
   return (
-    <section id="early-access" className="py-24 sm:py-32 px-5 sm:px-8 border-t border-white/[0.06]">
+    <section id="early-access" className="py-24 sm:py-32 px-5 sm:px-8 border-t border-[#0D0D0D]/10">
       <div className="max-w-3xl mx-auto text-center">
         <motion.div
           initial={{ opacity: 0, y: 18 }}
@@ -61,16 +61,16 @@ export function EarlyAccessSection() {
           viewport={{ once: true, margin: '-80px' }}
           transition={{ duration: 0.55 }}
         >
-          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFCC00]/10 border border-[#FFCC00]/20 text-[#FFCC00] text-xs font-medium tracking-wide uppercase mb-6">
+          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFCC00]/20 border border-[#FFCC00]/55 text-[#8A6500] text-xs font-semibold tracking-wide uppercase mb-6">
             <Sparkles className="w-3.5 h-3.5" />
             Early Access
           </span>
 
-          <h2 className="text-3xl sm:text-5xl font-bold tracking-tight text-white leading-[1.1]">
+          <h2 className="text-3xl sm:text-5xl font-bold tracking-tight text-[#0D0D0D] leading-[1.1]">
             Your next community starts here.
           </h2>
 
-          <p className="mt-5 text-base sm:text-lg text-[#A0A0A0] max-w-xl mx-auto leading-relaxed">
+          <p className="mt-5 text-base sm:text-lg text-[#5A5A60] max-w-xl mx-auto leading-relaxed">
             Be among the first to experience a different way to connect.
           </p>
         </motion.div>
@@ -80,19 +80,19 @@ export function EarlyAccessSection() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, margin: '-60px' }}
           transition={{ duration: 0.55, delay: 0.1 }}
-          className="mt-10 bg-[#1A1A1A] border border-white/[0.08] rounded-2xl p-6 sm:p-8 text-left"
+          className="mt-10 bg-[#F6F6F4] border border-[#0D0D0D]/10 rounded-2xl p-6 sm:p-8 text-left"
         >
           {status === 'success' || status === 'duplicate' ? (
             <div className="flex flex-col items-center text-center py-6">
-              <div className="w-12 h-12 rounded-full bg-[#FFCC00]/15 border border-[#FFCC00]/30 flex items-center justify-center mb-4">
-                <CheckCircle2 className="w-6 h-6 text-[#FFCC00]" />
+              <div className="w-12 h-12 rounded-full bg-[#FFCC00]/20 border border-[#FFCC00]/60 flex items-center justify-center mb-4">
+                <CheckCircle2 className="w-6 h-6 text-[#8A6500]" />
               </div>
-              <h3 className="text-xl font-semibold text-white">
+              <h3 className="text-xl font-semibold text-[#0D0D0D]">
                 {status === 'duplicate'
                   ? "You're already on the list"
                   : "You're on the Early Access list"}
               </h3>
-              <p className="mt-2 text-sm text-[#A0A0A0] max-w-md">
+              <p className="mt-2 text-sm text-[#5A5A60] max-w-md">
                 {status === 'duplicate'
                   ? 'We already have your email reserved for the Chit Chai rollout. Stay tuned.'
                   : 'Thank you for joining. We will reach out as Stalls open up in your area.'}
@@ -100,7 +100,7 @@ export function EarlyAccessSection() {
               <button
                 type="button"
                 onClick={() => setStatus('idle')}
-                className="mt-6 text-xs font-medium text-[#FFCC00] hover:underline cursor-pointer"
+                className="mt-6 text-xs font-semibold text-[#8A6500] hover:underline cursor-pointer"
               >
                 Register another email
               </button>
@@ -108,7 +108,7 @@ export function EarlyAccessSection() {
           ) : (
             <form onSubmit={handleSubmit} noValidate className="space-y-5">
               <div>
-                <label className="block text-xs font-medium uppercase tracking-wider text-[#A0A0A0] mb-2.5">
+                <label className="block text-xs font-medium uppercase tracking-wider text-[#5A5A60] mb-2.5">
                   How do you plan to use Chit Chai?
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -121,8 +121,8 @@ export function EarlyAccessSection() {
                         onClick={() => setInterest(opt.id)}
                         className={`px-3.5 py-2.5 rounded-xl text-sm font-medium border transition-colors cursor-pointer ${
                           active
-                            ? 'bg-[#FFCC00]/15 border-[#FFCC00] text-[#FFCC00]'
-                            : 'bg-[#0D0D0D] border-white/[0.08] text-[#A0A0A0] hover:text-white hover:border-white/20'
+                            ? 'bg-[#FFCC00]/20 border-[#FFCC00] text-[#0D0D0D] font-semibold'
+                            : 'bg-white border-[#0D0D0D]/10 text-[#5A5A60] hover:text-[#0D0D0D] hover:border-[#0D0D0D]/25'
                         }`}
                       >
                         {opt.label}
@@ -143,7 +143,7 @@ export function EarlyAccessSection() {
                   placeholder="you@example.com"
                   aria-label="Email address"
                   required
-                  className="flex-1 bg-[#0D0D0D] border border-white/[0.1] rounded-xl px-4 py-3.5 text-sm text-white placeholder-[#A0A0A0]/60 focus:outline-none focus:border-[#FFCC00] transition-colors"
+                  className="flex-1 bg-white border border-[#0D0D0D]/12 rounded-xl px-4 py-3.5 text-sm text-[#0D0D0D] placeholder-[#5A5A60]/60 focus:outline-none focus:border-[#FFCC00] transition-colors"
                 />
                 <button
                   type="submit"
@@ -156,7 +156,7 @@ export function EarlyAccessSection() {
               </div>
 
               {status === 'error' && errorMsg && (
-                <p className="text-xs text-red-400">{errorMsg}</p>
+                <p className="text-xs text-red-600">{errorMsg}</p>
               )}
             </form>
           )}

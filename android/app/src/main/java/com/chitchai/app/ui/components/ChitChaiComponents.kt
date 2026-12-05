@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.WavingHand
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +50,9 @@ import androidx.compose.ui.unit.sp
 import com.chitchai.app.BuildConfig
 import com.chitchai.app.ui.theme.ChitAccent
 import com.chitchai.app.ui.theme.ChitAccentMuted
+import com.chitchai.app.ui.theme.ChitAccentText
 import com.chitchai.app.ui.theme.ChitBackground
+import com.chitchai.app.ui.theme.ChitBorderStrong
 import com.chitchai.app.ui.theme.ChitBorderSubtle
 import com.chitchai.app.ui.theme.ChitSurface
 import com.chitchai.app.ui.theme.ChitTextPrimary
@@ -65,7 +68,7 @@ fun ChitChaiLogoMark(
         val h = this.size.height
         val s = minOf(w, h) / 64f
 
-        // Background rounded frame
+        // Crisp light rounded tile matching white theme
         drawRoundRect(
             color = ChitSurface,
             topLeft = Offset.Zero,
@@ -73,7 +76,7 @@ fun ChitChaiLogoMark(
             cornerRadius = CornerRadius(16f * s, 16f * s),
         )
         drawRoundRect(
-            color = Color.White.copy(alpha = 0.14f),
+            color = ChitBorderStrong,
             topLeft = Offset(0.75f * s, 0.75f * s),
             size = Size(w - 1.5f * s, h - 1.5f * s),
             cornerRadius = CornerRadius(15.25f * s, 15.25f * s),
@@ -88,22 +91,22 @@ fun ChitChaiLogoMark(
             cornerRadius = CornerRadius(8f * s, 8f * s),
         )
         val dotRadius = 1.85f * s
-        drawCircle(color = ChitBackground, radius = dotRadius, center = Offset(28f * s, 17f * s))
-        drawCircle(color = ChitBackground, radius = dotRadius, center = Offset(34f * s, 17f * s))
-        drawCircle(color = ChitBackground, radius = dotRadius, center = Offset(40f * s, 17f * s))
+        drawCircle(color = ChitTextPrimary, radius = dotRadius, center = Offset(28f * s, 17f * s))
+        drawCircle(color = ChitTextPrimary, radius = dotRadius, center = Offset(34f * s, 17f * s))
+        drawCircle(color = ChitTextPrimary, radius = dotRadius, center = Offset(40f * s, 17f * s))
 
-        // Steam swirl transforming into bubble
+        // Steam swirl connecting glass to bubble
         val steamPath = Path().apply {
             moveTo(27.5f * s, 31.5f * s)
             cubicTo(25.5f * s, 29f * s, 30.5f * s, 27.5f * s, 28.5f * s, 24f * s)
         }
         drawPath(
             path = steamPath,
-            color = ChitAccent,
+            color = Color(0xFFD99B00),
             style = Stroke(width = 2.4f * s, cap = StrokeCap.Round),
         )
 
-        // Minimalist cutting chai glass
+        // Minimalist cutting chai glass in high-contrast ink
         val glassPath = Path().apply {
             moveTo(17.5f * s, 34.5f * s)
             lineTo(42.5f * s, 34.5f * s)
@@ -125,21 +128,21 @@ fun ChitChaiLogoMark(
 
         // Chai level line & glass flutes
         drawLine(
-            color = ChitAccent.copy(alpha = 0.78f),
+            color = Color(0xFFEAB308),
             start = Offset(19.3f * s, 41.5f * s),
             end = Offset(40.7f * s, 41.5f * s),
             strokeWidth = 2f * s,
             cap = StrokeCap.Round,
         )
         drawLine(
-            color = Color.White.copy(alpha = 0.35f),
+            color = ChitTextPrimary.copy(alpha = 0.28f),
             start = Offset(26f * s, 45.5f * s),
             end = Offset(26.9f * s, 51.5f * s),
             strokeWidth = 1.7f * s,
             cap = StrokeCap.Round,
         )
         drawLine(
-            color = Color.White.copy(alpha = 0.35f),
+            color = ChitTextPrimary.copy(alpha = 0.28f),
             start = Offset(34f * s, 45.5f * s),
             end = Offset(33.1f * s, 51.5f * s),
             strokeWidth = 1.7f * s,
@@ -150,6 +153,7 @@ fun ChitChaiLogoMark(
 
 @Composable
 fun ChitChaiTopBar(
+    onOpenOnboarding: () -> Unit,
     onOpenWeb: () -> Unit,
     onShareApp: () -> Unit,
 ) {
@@ -184,7 +188,7 @@ fun ChitChaiTopBar(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(ChitAccentMuted)
-                                .border(1.dp, ChitAccent.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
+                                .border(1.dp, ChitAccent.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                         ) {
                             Text(
@@ -193,7 +197,7 @@ fun ChitChaiTopBar(
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                 ),
-                                color = ChitAccent,
+                                color = ChitAccentText,
                             )
                         }
                     }
@@ -206,6 +210,14 @@ fun ChitChaiTopBar(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onOpenOnboarding) {
+                    Icon(
+                        imageVector = Icons.Rounded.WavingHand,
+                        contentDescription = "Open Onboarding",
+                        tint = ChitTextSecondary,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
                 IconButton(onClick = onOpenWeb) {
                     Icon(
                         imageVector = Icons.Rounded.OpenInBrowser,
@@ -219,7 +231,7 @@ fun ChitChaiTopBar(
                         imageVector = Icons.Rounded.Share,
                         contentDescription = "Share Chit Chai",
                         tint = ChitTextSecondary,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(19.dp),
                     )
                 }
             }
@@ -241,8 +253,8 @@ fun SectionEyebrow(
     Row(
         modifier = modifier
             .clip(CircleShape)
-            .background(ChitAccent.copy(alpha = 0.12f))
-            .border(1.dp, ChitAccent.copy(alpha = 0.28f), CircleShape)
+            .background(ChitAccentMuted)
+            .border(1.dp, ChitAccent.copy(alpha = 0.55f), CircleShape)
             .padding(horizontal = 12.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -250,7 +262,7 @@ fun SectionEyebrow(
             modifier = Modifier
                 .size(6.dp)
                 .clip(CircleShape)
-                .background(ChitAccent),
+                .background(ChitAccentText),
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
@@ -259,7 +271,7 @@ fun SectionEyebrow(
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.8.sp,
             ),
-            color = ChitAccent,
+            color = ChitAccentText,
         )
     }
 }

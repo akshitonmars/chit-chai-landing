@@ -15,15 +15,15 @@ export function ChitChaiMark({ className = 'h-9 w-9', showFrame = false }) {
     >
       {showFrame && (
         <>
-          <rect width="64" height="64" rx="16" fill="#141414" />
+          <rect width="64" height="64" rx="16" fill="#F6F6F4" />
           <rect
             x="0.75"
             y="0.75"
             width="62.5"
             height="62.5"
             rx="15.25"
-            stroke="#FFFFFF"
-            strokeOpacity="0.1"
+            stroke="#0D0D0D"
+            strokeOpacity="0.14"
             strokeWidth="1.5"
           />
         </>
@@ -37,7 +37,7 @@ export function ChitChaiMark({ className = 'h-9 w-9', showFrame = false }) {
       {/* Rising steam curve connecting glass to bubble */}
       <path
         d="M27.5 31.5C25.5 29 30.5 27.5 28.5 24"
-        stroke="#FFCC00"
+        stroke="#D99B00"
         strokeWidth="2.4"
         strokeLinecap="round"
       />
@@ -45,21 +45,20 @@ export function ChitChaiMark({ className = 'h-9 w-9', showFrame = false }) {
       {/* Minimalist chai glass */}
       <path
         d="M17.5 34.5H42.5L38.7 52.8C38.4 54.1 37.3 55 36 55H24C22.7 55 21.6 54.1 21.3 52.8L17.5 34.5Z"
-        stroke="#FFFFFF"
+        stroke="#0D0D0D"
         strokeWidth="2.5"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       <path
         d="M19.3 41.5H40.7"
-        stroke="#FFCC00"
-        strokeOpacity="0.78"
+        stroke="#D99B00"
         strokeWidth="2"
         strokeLinecap="round"
       />
       <path
         d="M26 45.5L26.9 51.5M34 45.5L33.1 51.5"
-        stroke="#FFFFFF"
+        stroke="#0D0D0D"
         strokeOpacity="0.32"
         strokeWidth="1.75"
         strokeLinecap="round"
@@ -76,11 +75,11 @@ export function ChitChaiLogo({ showTagline = false, size = 'md' }) {
     <div className="inline-flex items-center gap-2.5 select-none">
       <ChitChaiMark className={markSize} showFrame />
       <div className="flex items-center gap-2">
-        <span className={`font-display font-bold tracking-tight text-white ${wordmarkSize}`}>
+        <span className={`font-display font-bold tracking-tight text-[#0D0D0D] ${wordmarkSize}`}>
           Chit Chai
         </span>
         {showTagline && (
-          <span className="rounded-full border border-[#FFCC00]/30 bg-[#FFCC00]/10 px-2 py-0.5 font-mono text-[10px] font-medium tracking-[0.2em] text-[#FFCC00]">
+          <span className="rounded-full border border-[#FFCC00]/60 bg-[#FFCC00]/20 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-[0.2em] text-[#8A6500]">
             TALK
           </span>
         )}

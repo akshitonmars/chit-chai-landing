@@ -37,8 +37,9 @@ import com.chitchai.app.ui.screens.AccessScreen
 import com.chitchai.app.ui.screens.ConceptScreen
 import com.chitchai.app.ui.screens.DiscoverScreen
 import com.chitchai.app.ui.screens.HomeScreen
-import com.chitchai.app.ui.theme.ChitAccent
+import com.chitchai.app.ui.screens.OnboardingScreen
 import com.chitchai.app.ui.theme.ChitAccentMuted
+import com.chitchai.app.ui.theme.ChitAccentText
 import com.chitchai.app.ui.theme.ChitBackground
 import com.chitchai.app.ui.theme.ChitChaiTheme
 import com.chitchai.app.ui.theme.ChitSurface
@@ -60,8 +61,8 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         setContent {
             ChitChaiTheme {
@@ -75,62 +76,76 @@ class MainActivity : ComponentActivity() {
 private fun ChitChaiApp() {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    var showOnboarding by rememberSaveable { mutableStateOf(true) }
     var currentTab by rememberSaveable { mutableStateOf(AppTab.HOME) }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = ChitBackground,
-        contentColor = ChitTextPrimary,
-        topBar = {
-            ChitChaiTopBar(
-                onOpenWeb = { openChitChaiWebsite(context) },
-                onShareApp = { shareChitChai(context) },
+    Crossfade(targetState = showOnboarding, label = "onboardingGate") { inOnboarding ->
+        if (inOnboarding) {
+            OnboardingScreen(
+                onFinishOnboarding = { showOnboarding = false },
+                onOpenEmailWaitlist = {
+                    currentTab = AppTab.ACCESS
+                    showOnboarding = false
+                },
             )
-        },
-        bottomBar = {
-            NavigationBar(
-                containerColor = ChitSurface,
+        } else {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = ChitBackground,
                 contentColor = ChitTextPrimary,
-            ) {
-                AppTab.entries.forEach { tab ->
-                    val selected = tab == currentTab
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            if (!selected) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                currentTab = tab
-                            }
-                        },
-                        icon = {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.label,
-                            )
-                        },
-                        label = { Text(tab.label) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = ChitAccent,
-                            selectedTextColor = ChitAccent,
-                            indicatorColor = ChitAccentMuted,
-                            unselectedIconColor = ChitTextSecondary,
-                            unselectedTextColor = ChitTextSecondary,
-                        ),
+                topBar = {
+                    ChitChaiTopBar(
+                        onOpenOnboarding = { showOnboarding = true },
+                        onOpenWeb = { openChitChaiWebsite(context) },
+                        onShareApp = { shareChitChai(context) },
                     )
+                },
+                bottomBar = {
+                    NavigationBar(
+                        containerColor = ChitSurface,
+                        contentColor = ChitTextPrimary,
+                    ) {
+                        AppTab.entries.forEach { tab ->
+                            val selected = tab == currentTab
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    if (!selected) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        currentTab = tab
+                                    }
+                                },
+                                icon = {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = tab.label,
+                                    )
+                                },
+                                label = { Text(tab.label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = ChitAccentText,
+                                    selectedTextColor = ChitAccentText,
+                                    indicatorColor = ChitAccentMuted,
+                                    unselectedIconColor = ChitTextSecondary,
+                                    unselectedTextColor = ChitTextSecondary,
+                                ),
+                            )
+                        }
+                    }
+                },
+            ) { innerPadding ->
+                Crossfade(targetState = currentTab, label = "tabCrossfade") { tab ->
+                    when (tab) {
+                        AppTab.HOME -> HomeScreen(
+                            contentPadding = innerPadding,
+                            onNavigateToConcept = { currentTab = AppTab.CONCEPT },
+                            onNavigateToEarlyAccess = { currentTab = AppTab.ACCESS },
+                        )
+                        AppTab.CONCEPT -> ConceptScreen(contentPadding = innerPadding)
+                        AppTab.DISCOVER -> DiscoverScreen(contentPadding = innerPadding)
+                        AppTab.ACCESS -> AccessScreen(contentPadding = innerPadding)
+                    }
                 }
-            }
-        },
-    ) { innerPadding ->
-        Crossfade(targetState = currentTab, label = "tabCrossfade") { tab ->
-            when (tab) {
-                AppTab.HOME -> HomeScreen(
-                    contentPadding = innerPadding,
-                    onNavigateToConcept = { currentTab = AppTab.CONCEPT },
-                    onNavigateToEarlyAccess = { currentTab = AppTab.ACCESS },
-                )
-                AppTab.CONCEPT -> ConceptScreen(contentPadding = innerPadding)
-                AppTab.DISCOVER -> DiscoverScreen(contentPadding = innerPadding)
-                AppTab.ACCESS -> AccessScreen(contentPadding = innerPadding)
             }
         }
     }

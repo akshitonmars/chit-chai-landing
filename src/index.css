@@ -4,35 +4,35 @@
 
 @layer base {
   html {
-    background-color: #0D0D0D;
-    color: #FFFFFF;
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background-color: #FFFFFF;
+    color: #0D0D0D;
+    font-family: 'Sora', system-ui, -apple-system, sans-serif;
     scroll-behavior: smooth;
   }
 
   body {
     overflow-x: hidden;
-    background-color: #0D0D0D;
-    color: #FFFFFF;
+    background-color: #FFFFFF;
+    color: #0D0D0D;
   }
 
   h1,
   h2,
   h3,
   h4 {
-    font-family: 'Space Grotesk', 'Plus Jakarta Sans', system-ui, sans-serif;
+    font-family: 'Sora', system-ui, -apple-system, sans-serif;
   }
 }
 
 @layer utilities {
   .glass-surface {
-    background: rgba(26, 26, 26, 0.72);
+    background: rgba(255, 255, 255, 0.86);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
   }
 
   .glass-subtle {
-    background: rgba(255, 255, 255, 0.03);
+    background: rgba(13, 13, 13, 0.03);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
   }
@@ -49,7 +49,7 @@
 }
 
 .chai-scroll::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(13, 13, 13, 0.18);
   border-radius: 9999px;
 }
 

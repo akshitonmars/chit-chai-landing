@@ -51,6 +51,7 @@ import com.chitchai.app.data.ChitChaiRepository
 import com.chitchai.app.ui.components.ChitCard
 import com.chitchai.app.ui.components.SectionEyebrow
 import com.chitchai.app.ui.theme.ChitAccent
+import com.chitchai.app.ui.theme.ChitAccentText
 import com.chitchai.app.ui.theme.ChitBackground
 import com.chitchai.app.ui.theme.ChitBorderStrong
 import com.chitchai.app.ui.theme.ChitBorderSubtle
@@ -99,7 +100,7 @@ fun DiscoverScreen(
                 Text(
                     text = "BROAD ZONE MAP (STYLIZED)",
                     style = MaterialTheme.typography.labelSmall,
-                    color = ChitAccent,
+                    color = ChitAccentText,
                 )
                 Text(
                     text = "City-level only",
@@ -121,12 +122,12 @@ fun DiscoverScreen(
                 val heightPx = constraints.maxHeight.toFloat()
 
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    // Subtle grid lines
+                    // Subtle grid lines for light map canvas
                     val gridStep = 36.dp.toPx()
                     var x = gridStep
                     while (x < size.width) {
                         drawLine(
-                            color = Color.White.copy(alpha = 0.04f),
+                            color = ChitTextPrimary.copy(alpha = 0.06f),
                             start = Offset(x, 0f),
                             end = Offset(x, size.height),
                             strokeWidth = 1f,
@@ -136,7 +137,7 @@ fun DiscoverScreen(
                     var y = gridStep
                     while (y < size.height) {
                         drawLine(
-                            color = Color.White.copy(alpha = 0.04f),
+                            color = ChitTextPrimary.copy(alpha = 0.06f),
                             start = Offset(0f, y),
                             end = Offset(size.width, y),
                             strokeWidth = 1f,
@@ -148,13 +149,13 @@ fun DiscoverScreen(
                     val center = Offset(size.width * 0.5f, size.height * 0.5f)
                     val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 10f))
                     drawCircle(
-                        color = ChitAccent.copy(alpha = 0.14f),
+                        color = ChitAccentText.copy(alpha = 0.22f),
                         radius = size.minDimension * 0.28f,
                         center = center,
                         style = Stroke(width = 1.5f, pathEffect = dash),
                     )
                     drawCircle(
-                        color = ChitAccent.copy(alpha = 0.09f),
+                        color = ChitAccentText.copy(alpha = 0.14f),
                         radius = size.minDimension * 0.45f,
                         center = center,
                         style = Stroke(width = 1.5f, pathEffect = dash),
@@ -177,7 +178,7 @@ fun DiscoverScreen(
                             .background(if (isSelected) ChitAccent else ChitSurface)
                             .border(
                                 width = 1.5.dp,
-                                color = if (isSelected) ChitTextPrimary else ChitAccent.copy(alpha = 0.6f),
+                                color = if (isSelected) ChitTextPrimary else ChitBorderStrong,
                                 shape = CircleShape,
                             )
                             .clickable {
@@ -191,7 +192,7 @@ fun DiscoverScreen(
                             Icon(
                                 imageVector = Icons.Rounded.LocationOn,
                                 contentDescription = stall.name,
-                                tint = if (isSelected) ChitBackground else ChitAccent,
+                                tint = if (isSelected) ChitTextPrimary else ChitAccentText,
                                 modifier = Modifier.size(14.dp),
                             )
                             Spacer(modifier = Modifier.width(3.dp))
@@ -201,7 +202,7 @@ fun DiscoverScreen(
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                 ),
-                                color = if (isSelected) ChitBackground else ChitTextPrimary,
+                                color = ChitTextPrimary,
                             )
                         }
                     }
@@ -236,7 +237,7 @@ fun DiscoverScreen(
                             Text(
                                 text = stall.name,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = if (selected) ChitAccent else ChitTextPrimary,
+                                color = if (selected) ChitAccentText else ChitTextPrimary,
                             )
                             Text(
                                 text = stall.area,

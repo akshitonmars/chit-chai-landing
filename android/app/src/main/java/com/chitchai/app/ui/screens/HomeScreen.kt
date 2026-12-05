@@ -54,6 +54,8 @@ import com.chitchai.app.data.ChitChaiRepository
 import com.chitchai.app.ui.components.ChitCard
 import com.chitchai.app.ui.components.SectionEyebrow
 import com.chitchai.app.ui.theme.ChitAccent
+import com.chitchai.app.ui.theme.ChitAccentMuted
+import com.chitchai.app.ui.theme.ChitAccentText
 import com.chitchai.app.ui.theme.ChitBackground
 import com.chitchai.app.ui.theme.ChitBorderStrong
 import com.chitchai.app.ui.theme.ChitBorderSubtle
@@ -114,7 +116,7 @@ fun HomeScreen(
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = ChitAccent,
-                        contentColor = ChitBackground,
+                        contentColor = ChitTextPrimary,
                     ),
                     contentPadding = PaddingValues(vertical = 14.dp, horizontal = 12.dp),
                 ) {
@@ -168,7 +170,7 @@ fun HomeScreen(
                     Text(
                         text = "SOCIAL STALL WORKSPACE",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ChitAccent,
+                        color = ChitAccentText,
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -220,7 +222,7 @@ fun HomeScreen(
                     val selected = branch.id == activeBranch.id
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = if (selected) ChitAccent.copy(alpha = 0.16f) else ChitBackground,
+                        color = if (selected) ChitAccentMuted else ChitBackground,
                         border = BorderStroke(
                             1.dp,
                             if (selected) ChitAccent else ChitBorderSubtle,
@@ -237,7 +239,7 @@ fun HomeScreen(
                             Icon(
                                 imageVector = Icons.Rounded.AccountTree,
                                 contentDescription = null,
-                                tint = if (selected) ChitAccent else ChitTextSecondary,
+                                tint = if (selected) ChitAccentText else ChitTextSecondary,
                                 modifier = Modifier.size(14.dp),
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -246,7 +248,7 @@ fun HomeScreen(
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 ),
-                                color = if (selected) ChitAccent else ChitTextSecondary,
+                                color = if (selected) ChitTextPrimary else ChitTextSecondary,
                             )
                         }
                     }
@@ -287,20 +289,20 @@ fun HomeScreen(
                                     Text(
                                         text = msg.handle,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (msg.anonymous) ChitAccent else ChitTextSecondary,
+                                        color = if (msg.anonymous) ChitAccentText else ChitTextSecondary,
                                     )
                                     if (msg.role == "Keeper") {
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(4.dp))
-                                                .background(ChitAccent.copy(alpha = 0.16f))
+                                                .background(ChitAccentMuted)
                                                 .padding(horizontal = 5.dp, vertical = 1.dp),
                                         ) {
                                             Text(
                                                 text = "Keeper",
                                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                                color = ChitAccent,
+                                                color = ChitAccentText,
                                             )
                                         }
                                     }
@@ -449,20 +451,20 @@ fun HomeScreen(
 
             // Clean Chit Chai way card
             ChitCard(
-                borderColor = ChitAccent.copy(alpha = 0.4f),
+                borderColor = ChitAccent.copy(alpha = 0.7f),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Rounded.ChatBubbleOutline,
                         contentDescription = null,
-                        tint = ChitAccent,
+                        tint = ChitAccentText,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Chit Chai Stalls · Branched clarity",
                         style = MaterialTheme.typography.titleMedium,
-                        color = ChitAccent,
+                        color = ChitAccentText,
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))

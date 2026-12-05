@@ -66,11 +66,11 @@ import com.chitchai.app.ui.components.SectionEyebrow
 import com.chitchai.app.ui.components.openChitChaiWebsite
 import com.chitchai.app.ui.theme.ChitAccent
 import com.chitchai.app.ui.theme.ChitAccentMuted
+import com.chitchai.app.ui.theme.ChitAccentText
 import com.chitchai.app.ui.theme.ChitBackground
 import com.chitchai.app.ui.theme.ChitBorderStrong
 import com.chitchai.app.ui.theme.ChitBorderSubtle
 import com.chitchai.app.ui.theme.ChitDanger
-import com.chitchai.app.ui.theme.ChitSurface
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
 import kotlinx.coroutines.launch
@@ -156,7 +156,7 @@ fun AccessScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Shield,
                                 contentDescription = null,
-                                tint = ChitAccent,
+                                tint = ChitAccentText,
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -177,7 +177,7 @@ fun AccessScreen(
                     Text(
                         text = pillar.detail,
                         style = MaterialTheme.typography.labelSmall,
-                        color = ChitAccent,
+                        color = ChitAccentText,
                     )
                 }
             }
@@ -218,7 +218,7 @@ fun AccessScreen(
                         Icon(
                             imageVector = Icons.Rounded.CheckCircle,
                             contentDescription = null,
-                            tint = ChitAccent,
+                            tint = ChitAccentText,
                             modifier = Modifier.size(28.dp),
                         )
                     }
@@ -248,7 +248,7 @@ fun AccessScreen(
                     TextButton(onClick = { status = FormStatus.IDLE }) {
                         Text(
                             text = "Register another email",
-                            color = ChitAccent,
+                            color = ChitAccentText,
                             style = MaterialTheme.typography.labelMedium,
                         )
                     }
@@ -279,7 +279,7 @@ fun AccessScreen(
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                 ),
-                                color = if (active) ChitAccent else ChitTextSecondary,
+                                color = if (active) ChitTextPrimary else ChitTextSecondary,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                             )
                         }
@@ -305,13 +305,13 @@ fun AccessScreen(
                     keyboardActions = KeyboardActions(onDone = { submit() }),
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ChitAccent,
+                        focusedBorderColor = ChitAccentText,
                         unfocusedBorderColor = ChitBorderStrong,
-                        focusedLabelColor = ChitAccent,
+                        focusedLabelColor = ChitAccentText,
                         unfocusedLabelColor = ChitTextSecondary,
                         focusedTextColor = ChitTextPrimary,
                         unfocusedTextColor = ChitTextPrimary,
-                        cursorColor = ChitAccent,
+                        cursorColor = ChitAccentText,
                         focusedContainerColor = ChitBackground,
                         unfocusedContainerColor = ChitBackground,
                     ),
@@ -335,14 +335,14 @@ fun AccessScreen(
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = ChitAccent,
-                        contentColor = ChitBackground,
+                        contentColor = ChitTextPrimary,
                     ),
                     contentPadding = PaddingValues(vertical = 15.dp),
                 ) {
                     if (status == FormStatus.LOADING) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
-                            color = ChitBackground,
+                            color = ChitTextPrimary,
                             strokeWidth = 2.dp,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -394,14 +394,14 @@ fun AccessScreen(
                     Icon(
                         imageVector = Icons.Rounded.OpenInBrowser,
                         contentDescription = null,
-                        tint = ChitAccent,
+                        tint = ChitAccentText,
                         modifier = Modifier.size(15.dp),
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "chitchai.vercel.app",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ChitAccent,
+                        color = ChitAccentText,
                     )
                 }
             }
