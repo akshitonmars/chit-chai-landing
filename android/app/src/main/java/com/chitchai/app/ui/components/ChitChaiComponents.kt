@@ -69,7 +69,9 @@ fun ChitChaiLogoMark(
 
 @Composable
 fun ChitChaiTopBar(
+    signedInHandle: String? = null,
     onOpenOnboarding: () -> Unit,
+    onOpenProfile: () -> Unit,
     onOpenWeb: () -> Unit,
     onShareApp: () -> Unit,
 ) {
@@ -118,19 +120,23 @@ fun ChitChaiTopBar(
                         }
                     }
                     Text(
-                        text = "GitHub of Social Groups",
+                        text = if (!signedInHandle.isNullOrBlank()) {
+                            "@$signedInHandle"
+                        } else {
+                            "GitHub of Social Groups"
+                        },
                         style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                        color = ChitTextSecondary,
+                        color = if (!signedInHandle.isNullOrBlank()) ChitAccentText else ChitTextSecondary,
                     )
                 }
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onOpenOnboarding) {
+                IconButton(onClick = if (signedInHandle.isNullOrBlank()) onOpenOnboarding else onOpenProfile) {
                     Icon(
                         imageVector = Icons.Rounded.WavingHand,
-                        contentDescription = "Open Onboarding",
-                        tint = ChitTextSecondary,
+                        contentDescription = if (signedInHandle.isNullOrBlank()) "Open Onboarding" else "Open Profile",
+                        tint = if (!signedInHandle.isNullOrBlank()) ChitAccentText else ChitTextSecondary,
                         modifier = Modifier.size(19.dp),
                     )
                 }

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Menu, X } from 'lucide-react';
+import { Menu, User, X } from 'lucide-react';
 import { ChitChaiLogo } from './ChitChaiLogo';
 
 const NAV_LINKS = [
@@ -10,7 +10,7 @@ const NAV_LINKS = [
   { label: 'Community', href: '#community' },
 ];
 
-export function Navbar() {
+export function Navbar({ session, profile, onOpenProfile }) {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -47,6 +47,14 @@ export function Navbar() {
     }
   };
 
+  const handleProfileNav = () => {
+    setMobileOpen(false);
+    if (onOpenProfile) onOpenProfile();
+  };
+
+  const isSignedIn = Boolean(session?.user);
+  const displayHandle = profile?.username ? `@${profile.username}` : 'My Profile';
+
   return (
     <header
       className={`fixed inset-x-0 top-0 z-50 transition-all duration-300 ${
@@ -82,7 +90,26 @@ export function Navbar() {
           ))}
         </div>
 
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="hidden items-center gap-2.5 md:flex">
+          {isSignedIn ? (
+            <button
+              type="button"
+              onClick={handleProfileNav}
+              className="inline-flex items-center gap-2 rounded-full border border-[#0D0D0D]/15 bg-[#F6F6F4] px-4 py-2 text-xs font-semibold text-[#0D0D0D] transition-colors hover:border-[#FFCC00] hover:bg-[#FFCC00]/20"
+            >
+              <User className="h-3.5 w-3.5 text-[#8A6500]" />
+              <span>{displayHandle}</span>
+            </button>
+          ) : (
+            <a
+              href="#onboarding"
+              onClick={(e) => handleLinkClick(e, '#onboarding')}
+              className="inline-flex items-center justify-center rounded-full border border-[#0D0D0D]/15 bg-[#F6F6F4] px-4 py-2 text-xs font-semibold text-[#0D0D0D] transition-colors hover:border-[#0D0D0D]/30"
+            >
+              Log In / Sign Up
+            </a>
+          )}
+
           <a
             href="#early-access"
             onClick={(e) => handleLinkClick(e, '#early-access')}
@@ -127,6 +154,16 @@ export function Navbar() {
                   {link.label}
                 </a>
               ))}
+              {isSignedIn && (
+                <button
+                  type="button"
+                  onClick={handleProfileNav}
+                  className="flex items-center gap-2 rounded-xl px-3 py-3 text-left text-base font-semibold text-[#8A6500] hover:bg-[#F6F6F4]"
+                >
+                  <User className="h-4 w-4" />
+                  <span>{displayHandle} · Profile</span>
+                </button>
+              )}
               <a
                 href="#early-access"
                 onClick={(e) => handleLinkClick(e, '#early-access')}
