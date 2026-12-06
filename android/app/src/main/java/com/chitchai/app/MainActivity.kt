@@ -62,6 +62,8 @@ import com.chitchai.app.data.AuthProfileClient
 import com.chitchai.app.data.AuthResult
 import com.chitchai.app.data.AuthSessionStore
 import com.chitchai.app.data.UserProfile
+import com.chitchai.app.ui.components.AppTab
+import com.chitchai.app.ui.components.ChitChaiBottomBar
 import com.chitchai.app.ui.components.ChitChaiTopBar
 import com.chitchai.app.ui.components.openChitChaiWebsite
 import com.chitchai.app.ui.components.shareChitChai
@@ -82,18 +84,9 @@ import com.chitchai.app.ui.theme.chitGlassChrome
 import com.chitchai.app.ui.theme.chitGlassSource
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import io.github.fletchmckee.liquid.liquefiable
+import io.github.fletchmckee.liquid.rememberLiquidState
 import kotlinx.coroutines.launch
-
-private enum class AppTab(
-    val label: String,
-    val icon: ImageVector,
-) {
-    HOME("Stalls", Icons.Rounded.Home),
-    CONCEPT("Concept", Icons.Rounded.AccountTree),
-    DISCOVER("Discover", Icons.Rounded.Explore),
-    ACCESS("Access", Icons.Rounded.AutoAwesome),
-    PROFILE("Profile", Icons.Rounded.Person),
-}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -168,6 +161,7 @@ private fun ChitChaiApp() {
                 bottom = navigationInset + 104.dp,
             )
             val backdrop = rememberLayerBackdrop()
+            val liquidState = rememberLiquidState()
 
             Box(
                 modifier = Modifier
@@ -179,6 +173,7 @@ private fun ChitChaiApp() {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .liquefiable(liquidState)
                         .chitGlassSource(backdrop),
                 ) {
                     Crossfade(targetState = currentTab, label = "tabCrossfade") { tab ->
@@ -223,6 +218,7 @@ private fun ChitChaiApp() {
                 ChitChaiBottomBar(
                     currentTab = currentTab,
                     backdrop = backdrop,
+                    liquidState = liquidState,
                     onSelectTab = { tab ->
                         if (tab != currentTab) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -234,81 +230,6 @@ private fun ChitChaiApp() {
                         .padding(horizontal = 14.dp)
                         .padding(bottom = navigationInset + 10.dp),
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ChitChaiBottomBar(
-    currentTab: AppTab,
-    backdrop: Backdrop?,
-    onSelectTab: (AppTab) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(28.dp)
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(76.dp)
-            .chitGlassChrome(backdrop, shape, ChitGlassEdge.Top),
-        shape = shape,
-        color = Color.Transparent,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 4.dp, vertical = 5.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AppTab.entries.forEach { tab ->
-                val selected = tab == currentTab
-                val scale by animateFloatAsState(
-                    targetValue = if (selected) 1.035f else 1f,
-                    label = "navItemScale",
-                )
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(22.dp))
-                        .clickable { onSelectTab(tab) }
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                        }
-                        .padding(vertical = 3.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (selected) ChitAccentMuted else Color.Transparent)
-                            .padding(horizontal = 13.dp, vertical = 4.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.label,
-                            tint = if (selected) ChitAccentText else ChitTextSecondary,
-                            modifier = Modifier.width(21.dp).height(21.dp),
-                        )
-                    }
-                    Text(
-                        text = tab.label,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = 10.sp,
-                        ),
-                        color = if (selected) ChitAccentText else ChitTextSecondary,
-                    )
-                }
             }
         }
     }
