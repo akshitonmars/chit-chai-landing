@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -47,12 +46,13 @@ import com.chitchai.app.R
 import com.chitchai.app.ui.theme.ChitAccent
 import com.chitchai.app.ui.theme.ChitAccentMuted
 import com.chitchai.app.ui.theme.ChitAccentText
-import com.chitchai.app.ui.theme.ChitBackground
-import com.chitchai.app.ui.theme.ChitBorderStrong
 import com.chitchai.app.ui.theme.ChitBorderSubtle
 import com.chitchai.app.ui.theme.ChitSurface
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
+import com.chitchai.app.ui.theme.ChitGlassEdge
+import com.chitchai.app.ui.theme.chitGlassChrome
+import com.kyant.backdrop.Backdrop
 
 @Composable
 fun ChitChaiLogoMark(
@@ -74,11 +74,14 @@ fun ChitChaiTopBar(
     onOpenProfile: () -> Unit,
     onOpenWeb: () -> Unit,
     onShareApp: () -> Unit,
+    backdrop: Backdrop? = null,
+    modifier: Modifier = Modifier,
 ) {
+    val headerShape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .background(ChitBackground.copy(alpha = 0.96f))
+            .chitGlassChrome(backdrop, headerShape, ChitGlassEdge.Bottom)
             .statusBarsPadding(),
     ) {
         Row(
@@ -120,11 +123,7 @@ fun ChitChaiTopBar(
                         }
                     }
                     Text(
-                        text = if (!signedInHandle.isNullOrBlank()) {
-                            "@$signedInHandle"
-                        } else {
-                            "GitHub of Social Groups"
-                        },
+                        text = if (!signedInHandle.isNullOrBlank()) "@" + signedInHandle else "GitHub of Social Groups",
                         style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
                         color = if (!signedInHandle.isNullOrBlank()) ChitAccentText else ChitTextSecondary,
                     )
@@ -158,12 +157,6 @@ fun ChitChaiTopBar(
                 }
             }
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(ChitBorderSubtle),
-        )
     }
 }
 
@@ -226,9 +219,7 @@ fun openChitChaiWebsite(context: Context) {
             .build()
             .launchUrl(context, uri)
     } catch (_: Exception) {
-        runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-        }
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
     }
 }
 
@@ -238,7 +229,7 @@ fun shareChitChai(context: Context) {
         putExtra(Intent.EXTRA_SUBJECT, "Chit Chai — TALK")
         putExtra(
             Intent.EXTRA_TEXT,
-            "Chit Chai — The GitHub of Social Groups. Private 1-on-1 messaging + branchable Social Stalls: ${BuildConfig.WEB_URL}",
+            "Chit Chai — The GitHub of Social Groups. Private 1-on-1 messaging + branchable Social Stalls: " + BuildConfig.WEB_URL,
         )
     }
     runCatching {
