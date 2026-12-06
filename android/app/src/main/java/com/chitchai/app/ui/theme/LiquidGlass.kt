@@ -24,8 +24,8 @@ import com.kyant.backdrop.highlight.Highlight
 /** Glass is reserved for floating app chrome; content itself stays opaque. */
 enum class ChitGlassEdge { Top, Bottom }
 
-fun Modifier.chitGlassSource(backdrop: LayerBackdrop): Modifier =
-    layerBackdrop(backdrop)
+fun Modifier.chitGlassSource(backdrop: LayerBackdrop?): Modifier =
+    if (backdrop == null) this else layerBackdrop(backdrop)
 
 @Composable
 fun Modifier.chitGlassChrome(
