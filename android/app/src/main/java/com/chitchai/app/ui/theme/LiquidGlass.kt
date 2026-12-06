@@ -25,7 +25,7 @@ import com.kyant.backdrop.highlight.Highlight
 enum class ChitGlassEdge { Top, Bottom }
 
 fun Modifier.chitGlassSource(backdrop: LayerBackdrop?): Modifier =
-    if (backdrop == null) this else layerBackdrop(backdrop)
+    if (backdrop == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) this else layerBackdrop(backdrop)
 
 @Composable
 fun Modifier.chitGlassChrome(
