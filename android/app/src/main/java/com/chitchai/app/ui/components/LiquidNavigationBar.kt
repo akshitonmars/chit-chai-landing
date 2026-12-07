@@ -85,18 +85,23 @@ internal fun ChitChaiBottomBar(
         animationSpec = spring(dampingRatio = 0.76f, stiffness = 480f),
         label = "chitLiquidDockPosition",
     )
-    val lensTravel = abs(currentIndex.toFloat() - lensIndex).coerceIn(0f, 1f)
+    val lensVisibility by animateFloatAsState(
+        targetValue = if (profileIsOpen) 0f else 1f,
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = 420f),
+        label = "chitLiquidDockVisibility",
+    )
+    val lensTravel = if (profileIsOpen) 0f else abs(currentIndex.toFloat() - lensIndex).coerceIn(0f, 1f)
     val density = LocalDensity.current
 
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
-                .height(66.dp)
+                .height(64.dp)
                 .shadow(
                     elevation = 12.dp,
                     shape = CircleShape,
@@ -129,14 +134,15 @@ internal fun ChitChaiBottomBar(
             contentAlignment = Alignment.CenterStart,
         ) {
             val tabWidth = maxWidth / AppTab.entries.size
-            val tabWidthPx = with(density) { tabWidth.toPx() }
+            val tabWidthPx = with(density) { (maxWidth - 8.dp).toPx() / AppTab.entries.size }
 
             Box(
                 modifier = Modifier
                     .offset(x = tabWidth * lensIndex + 4.dp, y = 4.dp)
                     .width(tabWidth - 8.dp)
-                    .height(58.dp)
+                    .height(56.dp)
                     .graphicsLayer {
+                        alpha = lensVisibility
                         scaleX = 1f + lensTravel * 0.10f
                         scaleY = 1f + lensTravel * 0.025f
                         translationY = -lensTravel * 1.4.dp.toPx()
@@ -183,7 +189,7 @@ internal fun ChitChaiBottomBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppTab.entries.forEach { tab ->
-                    val selected = tab == currentTab
+                    val selected = !profileIsOpen && tab == currentTab
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -225,7 +231,7 @@ internal fun ChitChaiBottomBar(
 
         Box(
             modifier = Modifier
-                .size(58.dp)
+                .size(56.dp)
                 .shadow(
                     elevation = if (profileIsOpen) 15.dp else 10.dp,
                     shape = CircleShape,
