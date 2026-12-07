@@ -14,10 +14,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -175,7 +176,8 @@ private fun ChitChaiApp() {
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 2.dp)
-                            .size(width = 300.dp, height = 128.dp)
+                            .width(300.dp)
+                            .height(128.dp)
                             .background(
                                 Brush.radialGradient(
                                     listOf(Color(0x55FFD76A), Color(0x18FFD76A), Color.Transparent),
