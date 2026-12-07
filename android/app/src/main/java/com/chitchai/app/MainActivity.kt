@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,6 +44,9 @@ import androidx.fragment.app.FragmentActivity
 import com.chitchai.app.data.AuthProfileClient
 import com.chitchai.app.data.AuthResult
 import com.chitchai.app.data.AuthSessionStore
+import com.chitchai.app.data.DirectChatRealtimeClient
+import com.chitchai.app.data.DirectConversation
+import com.chitchai.app.data.LocalChatCache
 import com.chitchai.app.data.UserProfile
 import com.chitchai.app.data.UserSession
 import com.chitchai.app.ui.components.AppTab
@@ -57,6 +61,8 @@ import com.chitchai.app.ui.theme.ChitChaiTheme
 import io.github.fletchmckee.liquid.liquefiable
 import io.github.fletchmckee.liquid.rememberLiquidState
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.net.URLDecoder
 
 class MainActivity : FragmentActivity() {
@@ -116,6 +122,9 @@ private fun ChitChaiApp(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sessionStore = remember(context) { AuthSessionStore(context) }
+    val chatCache = remember(context) { LocalChatCache(context) }
+    val realtimeClient = remember { DirectChatRealtimeClient() }
+    val refreshMutex = remember { Mutex() }
 
     var activeSession by remember { mutableStateOf(sessionStore.loadSession()) }
     var activeProfile by remember { mutableStateOf<UserProfile?>(null) }
@@ -124,6 +133,11 @@ private fun ChitChaiApp(
     var sessionRetry by rememberSaveable { mutableIntStateOf(0) }
     var currentTab by rememberSaveable { mutableStateOf(AppTab.CHAT) }
     var showProfile by rememberSaveable { mutableStateOf(false) }
+    var activeConversation by remember { mutableStateOf<DirectConversation?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose { realtimeClient.disconnect() }
+    }
 
     // Handle chitchai://auth-callback deep link from email confirmation links
     LaunchedEffect(pendingAuthUri) {
@@ -198,13 +212,49 @@ private fun ChitChaiApp(
 
     fun signOut() {
         val token = activeSession?.accessToken.orEmpty()
+        realtimeClient.disconnect()
+        chatCache.clearAll()
         sessionStore.clearSession()
         activeSession = null
         activeProfile = null
+        activeConversation = null
         currentTab = AppTab.CHAT
         showProfile = false
         sessionError = ""
         scope.launch { AuthProfileClient.signOut(token) }
+    }
+
+    suspend fun ensureValidSession(forceRefresh: Boolean = false): UserSession? {
+        return refreshMutex.withLock {
+            val current = activeSession ?: return@withLock null
+            val nowSec = System.currentTimeMillis() / 1000L
+            val needsRefresh = forceRefresh ||
+                (current.expiresAtEpochSec > 0L && nowSec > current.expiresAtEpochSec - 90L)
+            if (!needsRefresh) return@withLock current
+            if (current.refreshToken.isBlank()) return@withLock current
+            when (val refreshed = AuthProfileClient.refreshSession(current.refreshToken)) {
+                is AuthResult.Success -> {
+                    sessionStore.saveSession(refreshed.data)
+                    activeSession = refreshed.data
+                    realtimeClient.updateSessionToken(refreshed.data)
+                    refreshed.data
+                }
+                else -> current
+            }
+        }
+    }
+
+    val isReadyForApp = activeSession != null &&
+        activeProfile?.passkeyConfigured == true &&
+        activeProfile?.profileCompleted == true
+
+    LaunchedEffect(isReadyForApp, activeSession?.userId) {
+        val sess = activeSession
+        if (isReadyForApp && sess != null) {
+            realtimeClient.connect(sess)
+        } else {
+            realtimeClient.disconnect()
+        }
     }
 
     when {
@@ -235,6 +285,7 @@ private fun ChitChaiApp(
             )
             val liquidState = rememberLiquidState()
             val swipeThresholdPx = with(LocalDensity.current) { 64.dp.toPx() }
+            val isInsideChatThread = !showProfile && currentTab == AppTab.CHAT && activeConversation != null
 
             Box(
                 modifier = Modifier.fillMaxSize().background(ChitBackground),
@@ -245,8 +296,8 @@ private fun ChitChaiApp(
                     modifier = Modifier
                         .fillMaxSize()
                         .liquefiable(liquidState)
-                        .pointerInput(currentTab, showProfile) {
-                            if (!showProfile) {
+                        .pointerInput(currentTab, showProfile, isInsideChatThread) {
+                            if (!showProfile && !isInsideChatThread) {
                                 var horizontalDistance = 0f
                                 detectHorizontalDragGestures(
                                     onDragStart = { horizontalDistance = 0f },
@@ -278,7 +329,14 @@ private fun ChitChaiApp(
                             )
                         } else {
                             when (destination.second) {
-                                AppTab.CHAT -> ChatScreen(contentPadding)
+                                AppTab.CHAT -> ChatScreen(
+                                    contentPadding = contentPadding,
+                                    session = activeSession!!,
+                                    realtimeClient = realtimeClient,
+                                    activeConversation = activeConversation,
+                                    onSelectConversation = { activeConversation = it },
+                                    onEnsureValidSession = { force -> ensureValidSession(force) },
+                                )
                                 AppTab.STALLS -> StallsScreen(contentPadding)
                                 AppTab.DISCOVER -> DiscoverScreen(contentPadding)
                             }
@@ -286,20 +344,22 @@ private fun ChitChaiApp(
                     }
                 }
 
-                ChitChaiBottomBar(
-                    currentTab = currentTab,
-                    profileIsOpen = showProfile,
-                    liquidState = liquidState,
-                    onSelectTab = { tab ->
-                        currentTab = tab
-                        showProfile = false
-                    },
-                    onOpenProfile = { showProfile = true },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 18.dp)
-                        .padding(bottom = navigationInset + 12.dp),
-                )
+                if (!isInsideChatThread) {
+                    ChitChaiBottomBar(
+                        currentTab = currentTab,
+                        profileIsOpen = showProfile,
+                        liquidState = liquidState,
+                        onSelectTab = { tab ->
+                            currentTab = tab
+                            showProfile = false
+                        },
+                        onOpenProfile = { showProfile = true },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 18.dp)
+                            .padding(bottom = navigationInset + 12.dp),
+                    )
+                }
             }
         }
     }

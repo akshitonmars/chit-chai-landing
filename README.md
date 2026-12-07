@@ -104,3 +104,7 @@ For consistent release upgrades signed with your own keystore, add these GitHub 
 ## Native Android app
 
 The Android app uses a phone-first OTP flow. Returning members verify their number and confirm their saved profile; new members complete only a display name and username. After authentication, the app opens into three core destinations—Chat, Stalls, and Discover—with Profile available from a separate floating button.
+
+## Direct Chat Backend Setup
+
+Apply `supabase/migrations/20261207_direct_chat.sql` in your Supabase SQL Editor once to enable 1-on-1 user search, canonical direct conversations, message storage with RLS, read receipts, and Supabase Realtime updates.

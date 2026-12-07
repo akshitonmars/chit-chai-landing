@@ -1,0 +1,851 @@
+package com.chitchai.app.ui.screens
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.chitchai.app.data.ChatRealtimeEvent
+import com.chitchai.app.data.ChatResult
+import com.chitchai.app.data.ChatTimeFormatter
+import com.chitchai.app.data.ChatUserSummary
+import com.chitchai.app.data.DirectChatClient
+import com.chitchai.app.data.DirectChatRealtimeClient
+import com.chitchai.app.data.DirectConversation
+import com.chitchai.app.data.DirectMessage
+import com.chitchai.app.data.LocalChatCache
+import com.chitchai.app.data.MessageDeliveryStatus
+import com.chitchai.app.data.RealtimeConnectionState
+import com.chitchai.app.data.UserSession
+import com.chitchai.app.ui.theme.ChitAccent
+import com.chitchai.app.ui.theme.ChitAccentText
+import com.chitchai.app.ui.theme.ChitBackground
+import com.chitchai.app.ui.theme.ChitBorderStrong
+import com.chitchai.app.ui.theme.ChitBorderSubtle
+import com.chitchai.app.ui.theme.ChitDanger
+import com.chitchai.app.ui.theme.ChitSuccess
+import com.chitchai.app.ui.theme.ChitSurface
+import com.chitchai.app.ui.theme.ChitSurfaceElevated
+import com.chitchai.app.ui.theme.ChitTextPrimary
+import com.chitchai.app.ui.theme.ChitTextSecondary
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+@Composable
+internal fun ChatThreadScreen(
+    conversation: DirectConversation,
+    session: UserSession,
+    realtimeClient: DirectChatRealtimeClient,
+    chatCache: LocalChatCache,
+    onEnsureValidSession: suspend (Boolean) -> UserSession?,
+    onConversationActivity: (DirectConversation) -> Unit,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+
+    val connectionState by realtimeClient.connectionState.collectAsState()
+
+    var messages by remember(conversation.id) {
+        mutableStateOf(chatCache.loadMessages(session.userId, conversation.id))
+    }
+    var isLoadingInitial by remember(conversation.id) {
+        mutableStateOf(messages.isEmpty())
+    }
+    var syncError by remember(conversation.id) { mutableStateOf("") }
+    var draft by rememberSaveable(conversation.id) { mutableStateOf("") }
+    var peerIsTyping by remember(conversation.id) { mutableStateOf(false) }
+    var lastTypingEventAtMs by remember(conversation.id) { mutableLongStateOf(0L) }
+    var lastTypingBroadcastAtMs by remember(conversation.id) { mutableLongStateOf(0L) }
+
+    BackHandler { onBack() }
+
+    DisposableEffect(conversation.id) {
+        realtimeClient.setActiveConversation(conversation.id)
+        onDispose {
+            realtimeClient.setActiveConversation(null)
+        }
+    }
+
+    suspend fun markAsReadNow(activeSess: UserSession) {
+        val nowIso = ChatTimeFormatter.nowIsoUtc()
+        val hasUnread = messages.any { it.recipientId == activeSess.userId && it.readAt == null }
+        if (hasUnread || conversation.unreadCount > 0) {
+            realtimeClient.broadcastRead(conversation.id, activeSess.userId, nowIso)
+            DirectChatClient.markConversationRead(activeSess, conversation.id, nowIso)
+            messages = messages.map { msg ->
+                if (msg.recipientId == activeSess.userId && msg.readAt == null) {
+                    msg.copy(readAt = nowIso, deliveryStatus = MessageDeliveryStatus.READ)
+                } else {
+                    msg
+                }
+            }
+            chatCache.saveMessages(activeSess.userId, conversation.id, messages)
+            onConversationActivity(conversation.copy(unreadCount = 0))
+        }
+    }
+
+    suspend fun syncHistory() {
+        val activeSess = onEnsureValidSession(false) ?: session
+        when (val res = DirectChatClient.fetchMessages(activeSess, conversation.id)) {
+            is ChatResult.Success -> {
+                val merged = mergeServerMessages(messages, res.data)
+                messages = merged
+                chatCache.saveMessages(activeSess.userId, conversation.id, merged)
+                syncError = ""
+                markAsReadNow(activeSess)
+                val latest = merged.lastOrNull()
+                if (latest != null) {
+                    onConversationActivity(
+                        conversation.copy(
+                            lastMessageText = latest.body,
+                            lastMessageSenderId = latest.senderId,
+                            lastMessageAt = latest.createdAt,
+                            unreadCount = 0,
+                        )
+                    )
+                }
+            }
+            is ChatResult.Unauthorized -> {
+                val refreshed = onEnsureValidSession(true)
+                if (refreshed != null) {
+                    when (val retry = DirectChatClient.fetchMessages(refreshed, conversation.id)) {
+                        is ChatResult.Success -> {
+                            val merged = mergeServerMessages(messages, retry.data)
+                            messages = merged
+                            chatCache.saveMessages(refreshed.userId, conversation.id, merged)
+                            syncError = ""
+                            markAsReadNow(refreshed)
+                        }
+                        is ChatResult.Error -> syncError = retry.message
+                        is ChatResult.SchemaNotReady -> syncError = retry.message
+                        is ChatResult.Unauthorized -> syncError = retry.message
+                    }
+                } else {
+                    syncError = res.message
+                }
+            }
+            is ChatResult.SchemaNotReady -> syncError = res.message
+            is ChatResult.Error -> syncError = res.message
+        }
+        isLoadingInitial = false
+    }
+
+    LaunchedEffect(conversation.id) {
+        syncHistory()
+    }
+
+    // Auto-clear typing indicator after 3.2 seconds of inactivity
+    LaunchedEffect(peerIsTyping, lastTypingEventAtMs) {
+        if (peerIsTyping) {
+            delay(3_200L)
+            if (System.currentTimeMillis() - lastTypingEventAtMs >= 3_000L) {
+                peerIsTyping = false
+            }
+        }
+    }
+
+    // Listen for live Broadcast + Postgres Changes events for this thread
+    LaunchedEffect(conversation.id) {
+        realtimeClient.events.collect { event ->
+            when (event) {
+                is ChatRealtimeEvent.MessageReceived -> {
+                    val incoming = event.message
+                    if (incoming.conversationId == conversation.id &&
+                        (incoming.senderId == conversation.peer.id || incoming.senderId == session.userId)
+                    ) {
+                        if (incoming.senderId == conversation.peer.id) {
+                            peerIsTyping = false
+                        }
+                        val updated = upsertSingleMessage(messages, incoming)
+                        messages = updated
+                        chatCache.saveMessages(session.userId, conversation.id, updated)
+                        if (listState.firstVisibleItemIndex <= 2) {
+                            scope.launch { listState.animateScrollToItem(0) }
+                        }
+                        if (incoming.recipientId == session.userId) {
+                            val activeSess = onEnsureValidSession(false) ?: session
+                            markAsReadNow(activeSess)
+                        }
+                        onConversationActivity(
+                            conversation.copy(
+                                lastMessageText = incoming.body,
+                                lastMessageSenderId = incoming.senderId,
+                                lastMessageAt = incoming.createdAt,
+                                unreadCount = 0,
+                            )
+                        )
+                    }
+                }
+
+                is ChatRealtimeEvent.TypingReceived -> {
+                    if (event.conversationId == conversation.id && event.senderId == conversation.peer.id) {
+                        lastTypingEventAtMs = System.currentTimeMillis()
+                        peerIsTyping = true
+                    }
+                }
+
+                is ChatRealtimeEvent.ConversationRead -> {
+                    if (event.conversationId == conversation.id && event.readerId == conversation.peer.id) {
+                        val updated = messages.map { msg ->
+                            if (msg.senderId == session.userId && msg.readAt == null && msg.deliveryStatus != MessageDeliveryStatus.FAILED) {
+                                msg.copy(readAt = event.readAt, deliveryStatus = MessageDeliveryStatus.READ)
+                            } else {
+                                msg
+                            }
+                        }
+                        messages = updated
+                        chatCache.saveMessages(session.userId, conversation.id, updated)
+                    }
+                }
+
+                is ChatRealtimeEvent.InboxSyncRequested -> Unit
+            }
+        }
+    }
+
+    fun transmitMessage(existingFailed: DirectMessage? = null) {
+        val text = existingFailed?.body ?: draft.trim()
+        if (text.isEmpty()) return
+
+        val clientMsgId = existingFailed?.clientMsgId?.ifBlank { UUID.randomUUID().toString() }
+            ?: UUID.randomUUID().toString()
+        val nowIso = ChatTimeFormatter.nowIsoUtc()
+
+        val optimistic = DirectMessage(
+            id = existingFailed?.id ?: clientMsgId,
+            conversationId = conversation.id,
+            senderId = session.userId,
+            recipientId = conversation.peer.id,
+            body = text,
+            clientMsgId = clientMsgId,
+            createdAt = existingFailed?.createdAt ?: nowIso,
+            readAt = null,
+            deliveryStatus = MessageDeliveryStatus.SENDING,
+        )
+
+        if (existingFailed == null) {
+            draft = ""
+        }
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        messages = upsertSingleMessage(messages, optimistic)
+        chatCache.saveMessages(session.userId, conversation.id, messages)
+        onConversationActivity(
+            conversation.copy(
+                lastMessageText = text,
+                lastMessageSenderId = session.userId,
+                lastMessageAt = nowIso,
+                unreadCount = 0,
+            )
+        )
+        scope.launch { listState.animateScrollToItem(0) }
+
+        // Push immediately over Realtime WebSocket for zero-delay peer delivery.
+        realtimeClient.broadcastMessage(optimistic)
+
+        // Persist durably in Supabase Postgres even if user navigates back immediately after Send.
+        scope.launch {
+            withContext(NonCancellable) {
+                val activeSess = onEnsureValidSession(false) ?: session
+                var res = DirectChatClient.sendMessage(
+                    session = activeSess,
+                    conversationId = conversation.id,
+                    recipientId = conversation.peer.id,
+                    body = text,
+                    clientMsgId = clientMsgId,
+                )
+                if (res is ChatResult.Unauthorized) {
+                    onEnsureValidSession(true)?.let { refreshed ->
+                        res = DirectChatClient.sendMessage(
+                            session = refreshed,
+                            conversationId = conversation.id,
+                            recipientId = conversation.peer.id,
+                            body = text,
+                            clientMsgId = clientMsgId,
+                        )
+                    }
+                }
+                when (res) {
+                    is ChatResult.Success -> {
+                        val committed = res.data
+                        val nextMessages = upsertSingleMessage(messages, committed)
+                        messages = nextMessages
+                        chatCache.saveMessages(activeSess.userId, conversation.id, nextMessages)
+                        syncError = ""
+                        onConversationActivity(
+                            conversation.copy(
+                                lastMessageText = committed.body,
+                                lastMessageSenderId = committed.senderId,
+                                lastMessageAt = committed.createdAt,
+                                unreadCount = 0,
+                            )
+                        )
+                    }
+                    is ChatResult.Error, is ChatResult.SchemaNotReady, is ChatResult.Unauthorized -> {
+                        val nextMessages = messages.map { msg ->
+                            if (msg.clientMsgId == clientMsgId) {
+                                msg.copy(deliveryStatus = MessageDeliveryStatus.FAILED)
+                            } else {
+                                msg
+                            }
+                        }
+                        messages = nextMessages
+                        chatCache.saveMessages(session.userId, conversation.id, nextMessages)
+                        syncError = when (res) {
+                            is ChatResult.Error -> res.message
+                            is ChatResult.SchemaNotReady -> res.message
+                            is ChatResult.Unauthorized -> res.message
+                            else -> ""
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ChitBackground),
+    ) {
+        // Conversation Header
+        Surface(color = ChitBackground) {
+            Column(modifier = Modifier.fillMaxWidth().statusBarsPadding()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back to Chats",
+                            tint = ChitTextPrimary,
+                        )
+                    }
+
+                    UserAvatarBadge(user = conversation.peer, sizeDp = 40)
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = conversation.peer.displayTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = ChitTextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val subtitle = when {
+                            peerIsTyping -> "typing…"
+                            conversation.peer.handleLabel.isNotBlank() && conversation.peer.city.isNotBlank() ->
+                                "${conversation.peer.handleLabel} · ${conversation.peer.city}"
+                            conversation.peer.handleLabel.isNotBlank() -> conversation.peer.handleLabel
+                            else -> "Direct conversation"
+                        }
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (peerIsTyping) FontWeight.SemiBold else FontWeight.Normal,
+                            ),
+                            color = if (peerIsTyping) ChitSuccess else ChitTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    ConnectionDot(connectionState = connectionState)
+                    IconButton(onClick = { scope.launch { syncHistory() } }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Refresh messages",
+                            tint = ChitTextSecondary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                HorizontalDivider(color = ChitBorderSubtle)
+            }
+        }
+
+        if (syncError.isNotBlank()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = ChitDanger.copy(alpha = 0.08f),
+                border = BorderStroke(1.dp, ChitDanger.copy(alpha = 0.25f)),
+            ) {
+                Text(
+                    text = syncError,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ChitDanger,
+                )
+            }
+        }
+
+        // Messages List
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
+            when {
+                isLoadingInitial -> {
+                    CircularProgressIndicator(
+                        modifier = Modifier.align(Alignment.Center),
+                        color = ChitAccentText,
+                    )
+                }
+
+                messages.isEmpty() -> {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        UserAvatarBadge(user = conversation.peer, sizeDp = 64)
+                        Text(
+                            text = conversation.peer.displayTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = ChitTextPrimary,
+                        )
+                        if (conversation.peer.handleLabel.isNotBlank()) {
+                            Text(
+                                text = conversation.peer.handleLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ChitAccentText,
+                            )
+                        }
+                        if (conversation.peer.bio.isNotBlank()) {
+                            Text(
+                                text = conversation.peer.bio,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = ChitTextSecondary,
+                            )
+                        }
+                        Text(
+                            text = "Say hello to start chatting with ${conversation.peer.displayTitle}.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = ChitTextSecondary,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                }
+
+                else -> {
+                    val reversed = remember(messages) { messages.asReversed() }
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        reverseLayout = true,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        itemsIndexed(
+                            items = reversed,
+                            key = { _, msg -> msg.clientMsgId.ifBlank { msg.id } },
+                        ) { index, msg ->
+                            val showDayHeader = index == reversed.lastIndex ||
+                                ChatTimeFormatter.dayKey(msg.createdAt) != ChatTimeFormatter.dayKey(reversed[index + 1].createdAt)
+                            val dayLabel = if (showDayHeader) ChatTimeFormatter.formatDayHeader(msg.createdAt) else ""
+
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                if (dayLabel.isNotBlank()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = ChitSurface,
+                                            border = BorderStroke(1.dp, ChitBorderSubtle),
+                                        ) {
+                                            Text(
+                                                text = dayLabel,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = ChitTextSecondary,
+                                            )
+                                        }
+                                    }
+                                }
+
+                                MessageBubble(
+                                    message = msg,
+                                    isMine = msg.senderId == session.userId,
+                                    onRetry = { transmitMessage(existingFailed = msg) },
+                                    onCopy = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        clipboard?.setPrimaryClip(ClipData.newPlainText("Chit Chai message", msg.body))
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        Toast.makeText(context, "Message copied", Toast.LENGTH_SHORT).show()
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Message Composer
+        Surface(color = ChitBackground) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding(),
+            ) {
+                HorizontalDivider(color = ChitBorderSubtle)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { next ->
+                            draft = next.take(4000)
+                            val now = System.currentTimeMillis()
+                            if (next.isNotBlank() && now - lastTypingBroadcastAtMs >= 1_500L) {
+                                lastTypingBroadcastAtMs = now
+                                realtimeClient.broadcastTyping(conversation.id, session.userId)
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        placeholder = {
+                            Text(
+                                text = "Message ${conversation.peer.handleLabel.ifBlank { conversation.peer.displayTitle }}…",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        maxLines = 4,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        shape = RoundedCornerShape(22.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = ChitTextPrimary,
+                            unfocusedBorderColor = ChitBorderStrong,
+                            focusedTextColor = ChitTextPrimary,
+                            unfocusedTextColor = ChitTextPrimary,
+                            cursorColor = ChitTextPrimary,
+                            focusedContainerColor = ChitSurface,
+                            unfocusedContainerColor = ChitSurface,
+                        ),
+                    )
+
+                    val canSend = draft.trim().isNotEmpty()
+                    Surface(
+                        onClick = { if (canSend) transmitMessage() },
+                        enabled = canSend,
+                        modifier = Modifier.size(48.dp),
+                        shape = CircleShape,
+                        color = if (canSend) ChitAccent else ChitSurfaceElevated,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Send,
+                                contentDescription = "Send message",
+                                tint = if (canSend) ChitTextPrimary else ChitTextSecondary.copy(alpha = 0.5f),
+                                modifier = Modifier.size(21.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MessageBubble(
+    message: DirectMessage,
+    isMine: Boolean,
+    onRetry: () -> Unit,
+    onCopy: () -> Unit,
+) {
+    val isFailed = isMine && message.deliveryStatus == MessageDeliveryStatus.FAILED
+    val bubbleShape = if (isMine) {
+        RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 4.dp)
+    } else {
+        RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 4.dp, bottomEnd = 18.dp)
+    }
+    val bubbleColor = when {
+        isFailed -> ChitDanger.copy(alpha = 0.14f)
+        isMine -> ChitAccent
+        else -> ChitSurface
+    }
+    val bubbleBorder = when {
+        isFailed -> BorderStroke(1.dp, ChitDanger.copy(alpha = 0.45f))
+        isMine -> null
+        else -> BorderStroke(1.dp, ChitBorderSubtle)
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start,
+    ) {
+        Surface(
+            modifier = Modifier
+                .widthIn(max = 296.dp)
+                .clip(bubbleShape)
+                .combinedClickable(
+                    onClick = { if (isFailed) onRetry() },
+                    onLongClick = onCopy,
+                ),
+            shape = bubbleShape,
+            color = bubbleColor,
+            border = bubbleBorder,
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = message.body,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp, lineHeight = 20.sp),
+                    color = ChitTextPrimary,
+                )
+
+                Row(
+                    modifier = Modifier.align(Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    val timeLabel = ChatTimeFormatter.formatMessageTime(message.createdAt)
+                    if (timeLabel.isNotBlank()) {
+                        Text(
+                            text = timeLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                            color = ChitTextPrimary.copy(alpha = if (isMine) 0.65f else 0.55f),
+                        )
+                    }
+                    if (isMine) {
+                        when (message.deliveryStatus) {
+                            MessageDeliveryStatus.SENDING -> {
+                                Icon(
+                                    imageVector = Icons.Rounded.Schedule,
+                                    contentDescription = "Sending",
+                                    tint = ChitTextPrimary.copy(alpha = 0.55f),
+                                    modifier = Modifier.size(13.dp),
+                                )
+                            }
+                            MessageDeliveryStatus.SENT -> {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "Sent",
+                                    tint = ChitTextPrimary.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                            MessageDeliveryStatus.READ -> {
+                                Icon(
+                                    imageVector = Icons.Rounded.DoneAll,
+                                    contentDescription = "Read",
+                                    tint = ChitSuccess,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                            MessageDeliveryStatus.FAILED -> {
+                                Icon(
+                                    imageVector = Icons.Rounded.ErrorOutline,
+                                    contentDescription = "Failed",
+                                    tint = ChitDanger,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Text(
+                                    text = "Tap to retry",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
+                                    color = ChitDanger,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun UserAvatarBadge(
+    user: ChatUserSummary,
+    sizeDp: Int = 46,
+) {
+    val bgColor = remember(user.avatarColor) { parseAvatarHexColor(user.avatarColor) }
+    val fgColor = remember(bgColor) { contrastingAvatarForeground(bgColor) }
+
+    Box(
+        modifier = Modifier
+            .size(sizeDp.dp)
+            .clip(CircleShape)
+            .background(bgColor),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = user.initials,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = (sizeDp * 0.36f).sp,
+                fontWeight = FontWeight.Bold,
+            ),
+            color = fgColor,
+        )
+    }
+}
+
+@Composable
+internal fun ConnectionDot(connectionState: RealtimeConnectionState) {
+    val dotColor = when (connectionState) {
+        RealtimeConnectionState.CONNECTED -> ChitSuccess
+        RealtimeConnectionState.CONNECTING -> ChitAccent
+        RealtimeConnectionState.DISCONNECTED -> ChitTextSecondary.copy(alpha = 0.4f)
+    }
+    Box(
+        modifier = Modifier
+            .size(8.dp)
+            .clip(CircleShape)
+            .background(dotColor),
+    )
+}
+
+internal fun parseAvatarHexColor(rawHex: String): Color {
+    val clean = rawHex.trim()
+    return runCatching { Color(android.graphics.Color.parseColor(clean)) }
+        .getOrDefault(ChitAccent)
+}
+
+internal fun contrastingAvatarForeground(bg: Color): Color {
+    val luminance = 0.299f * bg.red + 0.587f * bg.green + 0.114f * bg.blue
+    return if (luminance > 0.62f) ChitTextPrimary else Color.White
+}
+
+internal fun mergeServerMessages(
+    localMessages: List<DirectMessage>,
+    serverMessages: List<DirectMessage>,
+): List<DirectMessage> {
+    val byKey = LinkedHashMap<String, DirectMessage>()
+    serverMessages.forEach { msg ->
+        val key = msg.clientMsgId.ifBlank { msg.id }
+        byKey[key] = msg
+    }
+    // Preserve optimistic SENDING or FAILED messages not yet reflected on server
+    localMessages.forEach { local ->
+        val key = local.clientMsgId.ifBlank { local.id }
+        val existsById = serverMessages.any { it.id == local.id }
+        val existsByClient = local.clientMsgId.isNotBlank() && serverMessages.any { it.clientMsgId == local.clientMsgId }
+        if (!existsById && !existsByClient &&
+            (local.deliveryStatus == MessageDeliveryStatus.SENDING || local.deliveryStatus == MessageDeliveryStatus.FAILED)
+        ) {
+            byKey[key] = local
+        }
+    }
+    return byKey.values.sortedWith(
+        compareBy<DirectMessage> { ChatTimeFormatter.parseInstant(it.createdAt)?.toEpochMilli() ?: Long.MAX_VALUE }
+            .thenBy { it.id }
+    )
+}
+
+internal fun upsertSingleMessage(
+    current: List<DirectMessage>,
+    incoming: DirectMessage,
+): List<DirectMessage> {
+    val idx = current.indexOfFirst { existing ->
+        existing.id == incoming.id ||
+            (incoming.clientMsgId.isNotBlank() && existing.clientMsgId == incoming.clientMsgId)
+    }
+    val mutable = current.toMutableList()
+    if (idx >= 0) {
+        val old = mutable[idx]
+        val preservedReadAt = incoming.readAt ?: old.readAt
+        val status = when {
+            preservedReadAt != null -> MessageDeliveryStatus.READ
+            incoming.deliveryStatus == MessageDeliveryStatus.SENT -> MessageDeliveryStatus.SENT
+            else -> incoming.deliveryStatus
+        }
+        mutable[idx] = incoming.copy(readAt = preservedReadAt, deliveryStatus = status)
+    } else {
+        mutable.add(incoming)
+    }
+    return mutable.sortedWith(
+        compareBy<DirectMessage> { ChatTimeFormatter.parseInstant(it.createdAt)?.toEpochMilli() ?: Long.MAX_VALUE }
+            .thenBy { it.id }
+    )
+}
