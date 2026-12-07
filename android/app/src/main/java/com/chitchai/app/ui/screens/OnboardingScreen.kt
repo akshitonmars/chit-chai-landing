@@ -206,7 +206,7 @@ fun OnboardingScreen(
         scope.launch {
             when (val res = AuthProfileClient.resolveLoginAccount(clean)) {
                 is AuthResult.Success -> {
-                    val account = res.account
+                    val account = res.data
                     resolvedAccount = account
                     if (account.exists && account.emailConfirmed && account.passkeyConfigured) {
                         busy = false
