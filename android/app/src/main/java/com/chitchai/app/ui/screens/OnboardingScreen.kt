@@ -2,6 +2,7 @@ package com.chitchai.app.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,11 +10,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -30,15 +31,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Phone
-import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MarkEmailRead
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,15 +65,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.fragment.app.FragmentActivity
 import com.chitchai.app.data.AuthProfileClient
 import com.chitchai.app.data.AuthResult
+import com.chitchai.app.data.BiometricCapability
+import com.chitchai.app.data.BiometricPasskeyManager
+import com.chitchai.app.data.ResolvedAccount
 import com.chitchai.app.data.UserProfile
 import com.chitchai.app.data.UserSession
 import com.chitchai.app.ui.components.ChitChaiLogoMark
@@ -74,7 +89,9 @@ import com.chitchai.app.ui.theme.ChitAccentMuted
 import com.chitchai.app.ui.theme.ChitAccentText
 import com.chitchai.app.ui.theme.ChitBackground
 import com.chitchai.app.ui.theme.ChitBorderStrong
+import com.chitchai.app.ui.theme.ChitBorderSubtle
 import com.chitchai.app.ui.theme.ChitDanger
+import com.chitchai.app.ui.theme.ChitSuccess
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
 import io.github.fletchmckee.liquid.LiquidState
@@ -86,20 +103,22 @@ import kotlinx.coroutines.launch
 
 private enum class AuthStep {
     WELCOME,
-    PHONE,
-    OTP,
-    EXISTING_PROFILE,
+    IDENTIFIER,
+    VERIFY_EMAIL_OTP,
+    VERIFY_PASSKEY,
+    CREATE_PASSKEY,
     PROFILE_SETUP,
 }
-
-private val COUNTRY_CODES = listOf("+91", "+1", "+44", "+65")
 
 @Composable
 fun OnboardingScreen(
     activeSession: UserSession?,
     activeProfile: UserProfile?,
+    onSessionUpdated: (UserSession, UserProfile) -> Unit,
     onComplete: (UserSession, UserProfile) -> Unit,
 ) {
+    val context = LocalContext.current
+    val activity = context as? FragmentActivity
     val focusManager = LocalFocusManager.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -109,20 +128,44 @@ fun OnboardingScreen(
         mutableStateOf(
             when {
                 activeSession == null -> AuthStep.WELCOME
-                activeProfile?.profileCompleted == true -> AuthStep.EXISTING_PROFILE
-                else -> AuthStep.PROFILE_SETUP
+                activeProfile?.passkeyConfigured != true -> AuthStep.CREATE_PASSKEY
+                activeProfile.profileCompleted != true -> AuthStep.PROFILE_SETUP
+                else -> AuthStep.WELCOME
             },
         )
     }
-    var countryCode by rememberSaveable { mutableStateOf("+91") }
-    var phoneDigits by rememberSaveable { mutableStateOf("") }
-    var otp by rememberSaveable { mutableStateOf("") }
+
+    var identifier by rememberSaveable { mutableStateOf("") }
+    var pendingEmail by rememberSaveable { mutableStateOf(activeSession?.email.orEmpty()) }
+    var emailOtp by rememberSaveable { mutableStateOf("") }
+    var pinVerifyInput by rememberSaveable { mutableStateOf("") }
+    var newPin1 by rememberSaveable { mutableStateOf("") }
+    var newPin2 by rememberSaveable { mutableStateOf("") }
+    var enableBiometricOpt by rememberSaveable { mutableStateOf(false) }
+    var resettingPasskey by rememberSaveable { mutableStateOf(false) }
     var resendSeconds by rememberSaveable { mutableIntStateOf(0) }
+
+    var resolvedAccount by remember { mutableStateOf<ResolvedAccount?>(null) }
     var pendingSession by remember(activeSession?.userId) { mutableStateOf(activeSession) }
     var profileDraft by remember(activeProfile?.id) { mutableStateOf(activeProfile) }
-    var sendingCode by rememberSaveable { mutableStateOf(false) }
-    var verifyingCode by rememberSaveable { mutableStateOf(false) }
+
+    var busy by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf("") }
+    var infoMsg by rememberSaveable { mutableStateOf("") }
+
+    // Advance cleanly when user returns from email link callback
+    LaunchedEffect(activeSession?.userId, activeProfile?.passkeyConfigured, activeProfile?.profileCompleted) {
+        if (activeSession != null && activeProfile != null) {
+            pendingSession = activeSession
+            profileDraft = activeProfile
+            pendingEmail = activeSession.email
+            if (!activeProfile.passkeyConfigured) {
+                step = AuthStep.CREATE_PASSKEY
+            } else if (!activeProfile.profileCompleted) {
+                step = AuthStep.PROFILE_SETUP
+            }
+        }
+    }
 
     LaunchedEffect(resendSeconds) {
         if (resendSeconds > 0) {
@@ -131,7 +174,6 @@ fun OnboardingScreen(
         }
     }
 
-    val e164Phone = AuthProfileClient.formatE164Phone(countryCode, phoneDigits)
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = ChitTextPrimary,
         unfocusedBorderColor = ChitBorderStrong,
@@ -144,107 +186,343 @@ fun OnboardingScreen(
         unfocusedContainerColor = Color.White.copy(alpha = 0.24f),
     )
 
-    fun requestOtp() {
-        if (sendingCode) return
-        if (phoneDigits.filter(Char::isDigit).length < 7) {
-            error = "Enter a valid phone number."
+    fun submitIdentifier() {
+        if (busy) return
+        val clean = identifier.trim()
+        if (clean.isEmpty()) {
+            error = "Enter your email address or @username."
+            return
+        }
+        val looksLikeEmail = clean.contains("@") && !clean.startsWith("@")
+        if (looksLikeEmail && !AuthProfileClient.EMAIL_REGEX.matches(clean.lowercase())) {
+            error = "Enter a valid email address or your @username."
             return
         }
         focusManager.clearFocus()
-        sendingCode = true
+        busy = true
         error = ""
-        scope.launch {
-            when (val result = AuthProfileClient.sendPhoneOtp(e164Phone)) {
-                is AuthResult.Success -> {
-                    sendingCode = false
-                    otp = ""
-                    resendSeconds = 30
-                    step = AuthStep.OTP
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
-                is AuthResult.SmsProviderUnavailable -> {
-                    sendingCode = false
-                    error = result.message
-                }
-                is AuthResult.AccountNotFound -> {
-                    sendingCode = false
-                    error = result.message
-                }
-                is AuthResult.Error -> {
-                    sendingCode = false
-                    error = result.message
-                }
-            }
-        }
-    }
+        infoMsg = ""
 
-    fun verifyOtp() {
-        if (verifyingCode) return
-        if (otp.filter(Char::isDigit).length != 6) {
-            error = "Enter the 6-digit code."
-            return
-        }
-        focusManager.clearFocus()
-        verifyingCode = true
-        error = ""
         scope.launch {
-            when (val result = AuthProfileClient.verifyPhoneOtp(e164Phone, otp)) {
+            when (val res = AuthProfileClient.resolveLoginAccount(clean)) {
                 is AuthResult.Success -> {
-                    val verifiedSession = result.data
-                    when (val profileResult = AuthProfileClient.fetchProfile(verifiedSession)) {
-                        is AuthResult.Success -> {
-                            pendingSession = verifiedSession
-                            profileDraft = profileResult.data
-                            verifyingCode = false
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            step = if (profileResult.data.profileCompleted) {
-                                AuthStep.EXISTING_PROFILE
-                            } else {
-                                AuthStep.PROFILE_SETUP
+                    val account = res.account
+                    resolvedAccount = account
+                    if (account.exists && account.emailConfirmed && account.passkeyConfigured) {
+                        busy = false
+                        pendingEmail = account.email
+                        pinVerifyInput = ""
+                        step = AuthStep.VERIFY_PASSKEY
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    } else if (!looksLikeEmail) {
+                        busy = false
+                        error = "No Chit Chai account found for @$clean. Enter your email to register."
+                    } else {
+                        val normalizedEmail = clean.lowercase()
+                        pendingEmail = normalizedEmail
+                        when (val otpRes = AuthProfileClient.sendEmailVerificationOtp(normalizedEmail, createUser = true)) {
+                            is AuthResult.Success -> {
+                                busy = false
+                                emailOtp = ""
+                                resendSeconds = 30
+                                resettingPasskey = false
+                                step = AuthStep.VERIFY_EMAIL_OTP
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
-                        }
-                        is AuthResult.Error -> {
-                            verifyingCode = false
-                            error = profileResult.message
-                        }
-                        else -> {
-                            verifyingCode = false
-                            error = "Unable to load your profile."
+                            is AuthResult.RateLimited -> {
+                                busy = false
+                                error = otpRes.message
+                            }
+                            is AuthResult.Error -> {
+                                busy = false
+                                error = otpRes.message
+                            }
+                            else -> busy = false
                         }
                     }
                 }
                 is AuthResult.Error -> {
-                    verifyingCode = false
-                    error = result.message
+                    busy = false
+                    error = res.message
                 }
-                else -> {
-                    verifyingCode = false
-                    error = "Unable to verify this code."
-                }
+                else -> busy = false
             }
         }
     }
 
-    fun resetToPhone() {
+    fun resendEmailOtp(createUser: Boolean) {
+        if (busy || resendSeconds > 0 || pendingEmail.isBlank()) return
+        busy = true
+        error = ""
+        infoMsg = ""
+        scope.launch {
+            when (val res = AuthProfileClient.sendEmailVerificationOtp(pendingEmail, createUser = createUser)) {
+                is AuthResult.Success -> {
+                    busy = false
+                    resendSeconds = 30
+                    infoMsg = "Verification email re-sent to $pendingEmail."
+                }
+                is AuthResult.RateLimited -> {
+                    busy = false
+                    error = res.message
+                }
+                is AuthResult.Error -> {
+                    busy = false
+                    error = res.message
+                }
+                else -> busy = false
+            }
+        }
+    }
+
+    fun submitEmailOtp() {
+        if (busy) return
+        if (emailOtp.filter(Char::isDigit).length != 6) {
+            error = "Enter the 6-digit verification code from your email."
+            return
+        }
+        focusManager.clearFocus()
+        busy = true
+        error = ""
+        infoMsg = ""
+
+        scope.launch {
+            when (val res = AuthProfileClient.verifyEmailOtp(pendingEmail, emailOtp)) {
+                is AuthResult.Success -> {
+                    val sess = res.data
+                    pendingSession = sess
+                    when (val pRes = AuthProfileClient.fetchProfile(sess)) {
+                        is AuthResult.Success -> {
+                            busy = false
+                            val loaded = pRes.data
+                            profileDraft = loaded
+                            onSessionUpdated(sess, loaded)
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            step = when {
+                                resettingPasskey || !loaded.passkeyConfigured -> {
+                                    newPin1 = ""
+                                    newPin2 = ""
+                                    enableBiometricOpt = false
+                                    AuthStep.CREATE_PASSKEY
+                                }
+                                !loaded.profileCompleted -> AuthStep.PROFILE_SETUP
+                                else -> {
+                                    onComplete(sess, loaded)
+                                    AuthStep.PROFILE_SETUP
+                                }
+                            }
+                        }
+                        else -> {
+                            busy = false
+                            val emptyProfile = UserProfile(id = sess.userId, email = sess.email)
+                            profileDraft = emptyProfile
+                            onSessionUpdated(sess, emptyProfile)
+                            newPin1 = ""
+                            newPin2 = ""
+                            step = AuthStep.CREATE_PASSKEY
+                        }
+                    }
+                }
+                is AuthResult.Error -> {
+                    busy = false
+                    error = res.message
+                }
+                else -> busy = false
+            }
+        }
+    }
+
+    fun submitCreatePasskey() {
+        if (busy) return
+        val sess = pendingSession ?: activeSession ?: return
+        if (!AuthProfileClient.PIN6_REGEX.matches(newPin1)) {
+            error = "Passkey must be 6 numeric digits."
+            return
+        }
+        if (newPin1 != newPin2) {
+            error = "Passkeys do not match."
+            return
+        }
+        focusManager.clearFocus()
+        busy = true
+        error = ""
+        infoMsg = ""
+        val chosenPin = newPin1
+
+        scope.launch {
+            when (val res = AuthProfileClient.setPinPasskey(sess, chosenPin)) {
+                is AuthResult.Success -> {
+                    val baseProfile = (profileDraft ?: activeProfile ?: UserProfile(
+                        id = sess.userId,
+                        email = sess.email,
+                    )).copy(passkeyConfigured = true)
+
+                    if (enableBiometricOpt && activity != null) {
+                        val derived = AuthProfileClient.derivePinPassword(chosenPin)
+                        BiometricPasskeyManager.enrollBiometric(
+                            activity = activity,
+                            userId = sess.userId,
+                            email = sess.email,
+                            username = baseProfile.username,
+                            derivedPinPassword = derived,
+                            onSuccess = { credId, devHash ->
+                                scope.launch {
+                                    when (val bioRes = AuthProfileClient.registerBiometricPasskey(sess, credId, devHash)) {
+                                        is AuthResult.Success -> {
+                                            val updated = baseProfile.copy(biometricEnabled = true)
+                                            profileDraft = updated
+                                            onSessionUpdated(sess, updated)
+                                            busy = false
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            if (updated.profileCompleted) onComplete(sess, updated)
+                                            else step = AuthStep.PROFILE_SETUP
+                                        }
+                                        is AuthResult.DuplicateBiometric, is AuthResult.Error -> {
+                                            BiometricPasskeyManager.clearVault(context)
+                                            busy = false
+                                            error = (bioRes as? AuthResult.DuplicateBiometric)?.message
+                                                ?: (bioRes as? AuthResult.Error)?.message.orEmpty()
+                                            profileDraft = baseProfile
+                                            onSessionUpdated(sess, baseProfile)
+                                            if (baseProfile.profileCompleted) onComplete(sess, baseProfile)
+                                            else step = AuthStep.PROFILE_SETUP
+                                        }
+                                        else -> busy = false
+                                    }
+                                }
+                            },
+                            onError = { bioErr ->
+                                busy = false
+                                infoMsg = "PIN saved; biometric skipped ($bioErr)."
+                                profileDraft = baseProfile
+                                onSessionUpdated(sess, baseProfile)
+                                if (baseProfile.profileCompleted) onComplete(sess, baseProfile)
+                                else step = AuthStep.PROFILE_SETUP
+                            },
+                        )
+                    } else {
+                        busy = false
+                        profileDraft = baseProfile
+                        onSessionUpdated(sess, baseProfile)
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (baseProfile.profileCompleted) onComplete(sess, baseProfile)
+                        else step = AuthStep.PROFILE_SETUP
+                    }
+                }
+                is AuthResult.Error -> {
+                    busy = false
+                    error = res.message
+                }
+                else -> busy = false
+            }
+        }
+    }
+
+    fun submitPasskeyLogin(derivedPasswordOrNull: String? = null) {
+        if (busy) return
+        val emailTarget = resolvedAccount?.email?.ifBlank { pendingEmail } ?: pendingEmail
+        if (emailTarget.isBlank()) {
+            error = "Enter your email or @username first."
+            return
+        }
+        if (derivedPasswordOrNull == null && !AuthProfileClient.PIN6_REGEX.matches(pinVerifyInput)) {
+            error = "Enter your 6-digit passkey."
+            return
+        }
+
+        focusManager.clearFocus()
+        busy = true
+        error = ""
+        infoMsg = ""
+
+        scope.launch {
+            val res = if (derivedPasswordOrNull != null) {
+                AuthProfileClient.signInWithDerivedCredential(emailTarget, derivedPasswordOrNull)
+            } else {
+                AuthProfileClient.signInWithPinPasskey(emailTarget, pinVerifyInput)
+            }
+
+            when (res) {
+                is AuthResult.Success -> {
+                    val sess = res.data
+                    pendingSession = sess
+                    val pRes = AuthProfileClient.fetchProfile(sess)
+                    busy = false
+                    val loaded = (pRes as? AuthResult.Success)?.data
+                        ?: UserProfile(id = sess.userId, email = sess.email, passkeyConfigured = true)
+                    profileDraft = loaded
+                    onSessionUpdated(sess, loaded)
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (loaded.profileCompleted) {
+                        onComplete(sess, loaded)
+                    } else {
+                        step = AuthStep.PROFILE_SETUP
+                    }
+                }
+                is AuthResult.Error -> {
+                    busy = false
+                    error = if (derivedPasswordOrNull != null && res.message.lowercase().contains("incorrect")) {
+                        "Your 6-digit passkey was changed on another device. Enter your current 6-digit passkey."
+                    } else {
+                        res.message
+                    }
+                }
+                else -> busy = false
+            }
+        }
+    }
+
+    fun resetPasskeyViaEmail() {
+        if (busy) return
+        val targetEmail = resolvedAccount?.email?.ifBlank { pendingEmail } ?: pendingEmail
+        if (targetEmail.isBlank()) return
+        busy = true
+        error = ""
+        infoMsg = ""
+        pendingEmail = targetEmail
+        scope.launch {
+            when (val res = AuthProfileClient.sendEmailVerificationOtp(targetEmail, createUser = false)) {
+                is AuthResult.Success -> {
+                    busy = false
+                    resettingPasskey = true
+                    emailOtp = ""
+                    resendSeconds = 30
+                    step = AuthStep.VERIFY_EMAIL_OTP
+                    infoMsg = "Verification email sent to $targetEmail."
+                }
+                is AuthResult.RateLimited -> {
+                    busy = false
+                    error = res.message
+                }
+                is AuthResult.Error -> {
+                    busy = false
+                    error = res.message
+                }
+                else -> busy = false
+            }
+        }
+    }
+
+    fun resetToIdentifier() {
         val token = pendingSession?.accessToken.orEmpty()
         pendingSession = null
         profileDraft = null
-        otp = ""
+        resolvedAccount = null
+        emailOtp = ""
+        pinVerifyInput = ""
+        newPin1 = ""
+        newPin2 = ""
         error = ""
-        step = AuthStep.PHONE
+        infoMsg = ""
+        step = AuthStep.IDENTIFIER
         if (token.isNotBlank()) scope.launch { AuthProfileClient.signOut(token) }
     }
 
     BackHandler(enabled = step != AuthStep.WELCOME) {
         when (step) {
-            AuthStep.PHONE -> step = AuthStep.WELCOME
-            AuthStep.OTP -> {
-                otp = ""
-                error = ""
-                step = AuthStep.PHONE
-            }
-            AuthStep.EXISTING_PROFILE -> resetToPhone()
-            AuthStep.PROFILE_SETUP -> if (pendingSession == null) step = AuthStep.PHONE
+            AuthStep.IDENTIFIER -> step = AuthStep.WELCOME
+            AuthStep.VERIFY_EMAIL_OTP, AuthStep.VERIFY_PASSKEY -> resetToIdentifier()
+            AuthStep.CREATE_PASSKEY, AuthStep.PROFILE_SETUP -> if (pendingSession == null) step = AuthStep.IDENTIFIER
             AuthStep.WELCOME -> Unit
         }
     }
@@ -315,9 +593,10 @@ fun OnboardingScreen(
                     Text(
                         text = when (step) {
                             AuthStep.WELCOME -> "Conversations start here."
-                            AuthStep.PHONE -> "Continue with your number."
-                            AuthStep.OTP -> "One quick verification."
-                            AuthStep.EXISTING_PROFILE -> "Welcome back."
+                            AuthStep.IDENTIFIER -> "Continue with email."
+                            AuthStep.VERIFY_EMAIL_OTP -> "Verify your email."
+                            AuthStep.VERIFY_PASSKEY -> "Welcome back."
+                            AuthStep.CREATE_PASSKEY -> "Create your passkey."
                             AuthStep.PROFILE_SETUP -> "Set up your profile."
                         },
                         style = MaterialTheme.typography.headlineLarge,
@@ -325,11 +604,12 @@ fun OnboardingScreen(
                     )
                     Text(
                         text = when (step) {
-                            AuthStep.WELCOME -> "A simple place for your private chats and communities."
-                            AuthStep.PHONE -> "We’ll send a one-time code to verify your phone number."
-                            AuthStep.OTP -> "Enter the code sent to $e164Phone."
-                            AuthStep.EXISTING_PROFILE -> "Do you want to continue with your profile?"
-                            AuthStep.PROFILE_SETUP -> "Choose the name and username people will see."
+                            AuthStep.WELCOME -> "A quiet space for private threads and branched communities."
+                            AuthStep.IDENTIFIER -> "Enter your email to register, or your email / @username to sign in."
+                            AuthStep.VERIFY_EMAIL_OTP -> "Enter the 6-digit code sent to $pendingEmail or confirm via link in email."
+                            AuthStep.VERIFY_PASSKEY -> "Verify with your 6-digit passkey or linked biometric."
+                            AuthStep.CREATE_PASSKEY -> "Set a 6-digit PIN passkey (plus optional fingerprint) to secure your account."
+                            AuthStep.PROFILE_SETUP -> "Choose your display name, unique handle, and Stall intro."
                         },
                         style = MaterialTheme.typography.bodyLarge,
                         color = ChitTextSecondary,
@@ -339,84 +619,60 @@ fun OnboardingScreen(
 
             AuthGlassPanel(
                 liquidState = liquidState,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp),
             ) {
-                AnimatedContent(targetState = step, label = "phoneAuthSteps") { currentStep ->
+                AnimatedContent(targetState = step, label = "emailPasskeySteps") { currentStep ->
                     when (currentStep) {
                         AuthStep.WELCOME -> {
                             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 Text(
-                                    "Your number is your sign-in.",
+                                    "Email OTP + 6-digit passkey access.",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = ChitTextPrimary,
                                 )
                                 Text(
-                                    "No password and no separate login or sign-up choice.",
+                                    "New emails verify once and create a personal 6-digit passkey with optional fingerprint unlock.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = ChitTextSecondary,
                                 )
                                 PrimaryAuthButton(
-                                    label = "Continue with phone number",
+                                    label = "Continue with email",
                                     onClick = {
                                         error = ""
-                                        step = AuthStep.PHONE
+                                        step = AuthStep.IDENTIFIER
                                     },
                                 )
                             }
                         }
 
-                        AuthStep.PHONE -> {
+                        AuthStep.IDENTIFIER -> {
                             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    COUNTRY_CODES.forEach { code ->
-                                        val selected = countryCode == code
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(if (selected) ChitTextPrimary else Color.White.copy(alpha = 0.45f))
-                                                .border(
-                                                    1.dp,
-                                                    if (selected) ChitTextPrimary else ChitBorderStrong,
-                                                    RoundedCornerShape(10.dp),
-                                                )
-                                                .clickable { countryCode = code },
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Text(
-                                                code,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                color = if (selected) Color.White else ChitTextSecondary,
-                                            )
-                                        }
-                                    }
-                                }
                                 OutlinedTextField(
-                                    value = phoneDigits,
+                                    value = identifier,
                                     onValueChange = {
-                                        phoneDigits = it.filter(Char::isDigit).take(14)
+                                        identifier = it.take(80)
                                         error = ""
                                     },
                                     modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("Phone number") },
-                                    placeholder = { Text("98765 43210") },
+                                    label = { Text("Email or @username") },
+                                    placeholder = { Text("you@example.com or kabir_m") },
                                     leadingIcon = {
-                                        Icon(Icons.Rounded.Phone, contentDescription = null, tint = ChitAccentText)
+                                        Icon(Icons.Rounded.Email, contentDescription = null, tint = ChitAccentText)
                                     },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(
-                                        keyboardType = KeyboardType.Phone,
+                                        keyboardType = KeyboardType.Email,
                                         imeAction = ImeAction.Done,
                                     ),
-                                    keyboardActions = KeyboardActions(onDone = { requestOtp() }),
+                                    keyboardActions = KeyboardActions(onDone = { submitIdentifier() }),
                                     shape = RoundedCornerShape(16.dp),
                                     colors = fieldColors,
                                 )
                                 if (error.isNotBlank()) AuthErrorText(error)
                                 PrimaryAuthButton(
-                                    label = "Send verification code",
-                                    loading = sendingCode,
-                                    onClick = { requestOtp() },
+                                    label = "Continue",
+                                    loading = busy,
+                                    onClick = { submitIdentifier() },
                                 )
                                 TextButton(
                                     onClick = { step = AuthStep.WELCOME; error = "" },
@@ -425,119 +681,320 @@ fun OnboardingScreen(
                             }
                         }
 
-                        AuthStep.OTP -> {
+                        AuthStep.VERIFY_EMAIL_OTP -> {
                             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(ChitAccentMuted)
+                                        .border(1.dp, ChitAccent.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    Icon(Icons.Rounded.MarkEmailRead, contentDescription = null, tint = ChitAccentText, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        "Enter the 6-digit code in your inbox, or tap Confirm email address in Gmail to jump straight back here.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = ChitTextPrimary,
+                                    )
+                                }
                                 OutlinedTextField(
-                                    value = otp,
+                                    value = emailOtp,
                                     onValueChange = {
-                                        otp = it.filter(Char::isDigit).take(6)
+                                        emailOtp = it.filter(Char::isDigit).take(6)
                                         error = ""
                                     },
                                     modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("6-digit code") },
+                                    label = { Text("6-digit verification code") },
                                     placeholder = { Text("123456") },
                                     leadingIcon = {
-                                        Icon(Icons.Rounded.Sms, contentDescription = null, tint = ChitAccentText)
+                                        Icon(Icons.Rounded.Email, contentDescription = null, tint = ChitAccentText)
                                     },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(
                                         keyboardType = KeyboardType.Number,
                                         imeAction = ImeAction.Done,
                                     ),
-                                    keyboardActions = KeyboardActions(onDone = { verifyOtp() }),
+                                    keyboardActions = KeyboardActions(onDone = { submitEmailOtp() }),
                                     shape = RoundedCornerShape(16.dp),
                                     colors = fieldColors,
                                 )
-                                if (AuthProfileClient.isConfiguredTestNumber(e164Phone)) {
-                                    Text(
-                                        "Test OTP is enabled for this configured number: 123456",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = ChitAccentText,
-                                    )
-                                }
+                                if (infoMsg.isNotBlank()) Text(infoMsg, style = MaterialTheme.typography.bodySmall, color = ChitSuccess)
                                 if (error.isNotBlank()) AuthErrorText(error)
                                 PrimaryAuthButton(
-                                    label = "Verify and continue",
-                                    loading = verifyingCode,
-                                    onClick = { verifyOtp() },
+                                    label = "Verify email & continue",
+                                    loading = busy,
+                                    onClick = { submitEmailOtp() },
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    TextButton(onClick = { resetToPhone() }) {
-                                        Icon(
-                                            Icons.AutoMirrored.Rounded.ArrowBack,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(15.dp),
-                                        )
+                                    TextButton(onClick = { resetToIdentifier() }) {
+                                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(15.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Change number")
+                                        Text("Change email")
                                     }
                                     TextButton(
-                                        enabled = resendSeconds == 0 && !sendingCode,
-                                        onClick = { requestOtp() },
+                                        enabled = resendSeconds == 0 && !busy,
+                                        onClick = { resendEmailOtp(createUser = !resettingPasskey) },
                                     ) {
-                                        Text(if (resendSeconds > 0) "Resend in ${resendSeconds}s" else "Resend code")
+                                        Text(if (resendSeconds > 0) "Resend in ${resendSeconds}s" else "Resend email")
                                     }
                                 }
                             }
                         }
 
-                        AuthStep.EXISTING_PROFILE -> {
-                            val session = pendingSession
-                            val profile = profileDraft
-                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                if (profile != null) {
+                        AuthStep.CREATE_PASSKEY -> {
+                            val sess = pendingSession ?: activeSession
+                            val uid = sess?.userId.orEmpty()
+                            val bioOther = if (uid.isNotBlank()) BiometricPasskeyManager.isBoundToAnotherUser(context, uid) else null
+                            val bioCap = BiometricPasskeyManager.getCapability(context)
+                            val canOfferBio = bioOther == null && bioCap != BiometricCapability.NONE && activity != null
+
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = ChitSuccess, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        "Verified · ${sess?.email ?: pendingEmail}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ChitTextSecondary,
+                                    )
+                                }
+                                OutlinedTextField(
+                                    value = newPin1,
+                                    onValueChange = {
+                                        newPin1 = it.filter(Char::isDigit).take(6)
+                                        error = ""
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("Create 6-digit passkey") },
+                                    placeholder = { Text("6 numeric digits") },
+                                    leadingIcon = { Icon(Icons.Rounded.Key, contentDescription = null, tint = ChitAccentText) },
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Next),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = fieldColors,
+                                )
+                                OutlinedTextField(
+                                    value = newPin2,
+                                    onValueChange = {
+                                        newPin2 = it.filter(Char::isDigit).take(6)
+                                        error = ""
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("Confirm 6-digit passkey") },
+                                    placeholder = { Text("Re-enter 6 digits") },
+                                    leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null, tint = ChitAccentText) },
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+                                    keyboardActions = KeyboardActions(onDone = { submitCreatePasskey() }),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = fieldColors,
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(15.dp),
+                                    color = if (enableBiometricOpt) ChitAccentMuted else Color.White.copy(alpha = 0.32f),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (enableBiometricOpt) ChitAccent else ChitBorderSubtle,
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(enabled = canOfferBio) { enableBiometricOpt = !enableBiometricOpt },
+                                ) {
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(18.dp))
-                                            .background(Color.White.copy(alpha = 0.38f))
-                                            .border(1.dp, Color.White.copy(alpha = 0.72f), RoundedCornerShape(18.dp))
-                                            .padding(16.dp),
+                                        modifier = Modifier.padding(12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(46.dp)
-                                                .clip(CircleShape)
-                                                .background(ChitAccentMuted),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
+                                        Icon(
+                                            Icons.Rounded.Fingerprint,
+                                            contentDescription = null,
+                                            tint = if (canOfferBio) ChitAccentText else ChitTextSecondary,
+                                            modifier = Modifier.size(21.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                profile.fullName.trim().take(1).uppercase().ifBlank { "C" },
-                                                style = MaterialTheme.typography.titleLarge,
+                                                "Add Fingerprint Passkey (Optional)",
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                                 color = ChitTextPrimary,
                                             )
+                                            Text(
+                                                when {
+                                                    bioOther != null ->
+                                                        "Already bound to @${bioOther.username.ifBlank { bioOther.email }} on this phone (1 account max)."
+                                                    bioCap == BiometricCapability.NONE -> "No biometric sensor enrolled on device."
+                                                    else -> "Bound exclusively to this single Chit Chai account."
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (bioOther != null) ChitDanger else ChitTextSecondary,
+                                            )
                                         }
-                                        Column(
-                                            modifier = Modifier.padding(start = 12.dp),
-                                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                                        ) {
-                                            Text(profile.fullName, style = MaterialTheme.typography.titleMedium, color = ChitTextPrimary)
-                                            Text("@${profile.username}", style = MaterialTheme.typography.labelMedium, color = ChitAccentText)
-                                            Text(profile.phone, style = MaterialTheme.typography.labelSmall, color = ChitTextSecondary)
+                                        if (canOfferBio) {
+                                            Checkbox(
+                                                checked = enableBiometricOpt,
+                                                onCheckedChange = { enableBiometricOpt = it },
+                                                colors = CheckboxDefaults.colors(
+                                                    checkedColor = ChitAccent,
+                                                    checkmarkColor = ChitTextPrimary,
+                                                ),
+                                            )
                                         }
                                     }
                                 }
+                                if (infoMsg.isNotBlank()) Text(infoMsg, style = MaterialTheme.typography.bodySmall, color = ChitTextSecondary)
+                                if (error.isNotBlank()) AuthErrorText(error)
                                 PrimaryAuthButton(
-                                    label = "Continue with this profile",
-                                    onClick = {
-                                        if (session != null && profile != null) onComplete(session, profile)
-                                    },
+                                    label = "Save passkey & continue",
+                                    loading = busy,
+                                    onClick = { submitCreatePasskey() },
                                 )
-                                TextButton(
-                                    onClick = { resetToPhone() },
-                                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                                ) { Text("Use a different number", color = ChitTextSecondary) }
+                            }
+                        }
+
+                        AuthStep.VERIFY_PASSKEY -> {
+                            val account = resolvedAccount
+                            val emailTarget = account?.email?.ifBlank { pendingEmail } ?: pendingEmail
+                            val displayName = account?.fullName?.ifBlank { account.username.ifBlank { emailTarget } } ?: emailTarget
+                            val canBiometric = account != null &&
+                                activity != null &&
+                                account.biometricEnabled &&
+                                BiometricPasskeyManager.canUnlockForUser(context, account.userId, account.biometricCredentialId)
+                            val boundOther = account?.let { BiometricPasskeyManager.isBoundToAnotherUser(context, it.userId) }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(Color.White.copy(alpha = 0.38f))
+                                        .border(1.dp, Color.White.copy(alpha = 0.72f), RoundedCornerShape(18.dp))
+                                        .padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(
+                                        modifier = Modifier.size(44.dp).clip(CircleShape).background(ChitAccentMuted),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            displayName.take(1).uppercase().ifBlank { "C" },
+                                            style = MaterialTheme.typography.titleLarge,
+                                            color = ChitTextPrimary,
+                                        )
+                                    }
+                                    Column(modifier = Modifier.padding(start = 12.dp)) {
+                                        Text(displayName, style = MaterialTheme.typography.titleMedium, color = ChitTextPrimary)
+                                        Text(
+                                            if (!account?.username.isNullOrBlank()) "@${account?.username} · $emailTarget" else emailTarget,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ChitAccentText,
+                                        )
+                                    }
+                                }
+
+                                if (canBiometric) {
+                                    Button(
+                                        enabled = !busy,
+                                        onClick = {
+                                            if (activity == null || account == null) return@Button
+                                            BiometricPasskeyManager.authenticateForAccount(
+                                                activity = activity,
+                                                expectedUserId = account.userId,
+                                                displayAccountLabel = displayName,
+                                                onSuccess = { derived -> submitPasskeyLogin(derived) },
+                                                onError = { bioErr -> error = bioErr },
+                                            )
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(15.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = ChitAccent, contentColor = ChitTextPrimary),
+                                        contentPadding = PaddingValues(vertical = 15.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.Fingerprint, contentDescription = null, modifier = Modifier.size(20.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("Unlock with Fingerprint Passkey", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        HorizontalDivider(modifier = Modifier.weight(1f), color = ChitBorderSubtle)
+                                        Text("OR PIN PASSKEY", style = MaterialTheme.typography.labelSmall, color = ChitTextSecondary)
+                                        HorizontalDivider(modifier = Modifier.weight(1f), color = ChitBorderSubtle)
+                                    }
+                                } else if (boundOther != null) {
+                                    Text(
+                                        "Biometric on this phone is bound to @${boundOther.username.ifBlank { boundOther.email }}. Enter your 6-digit PIN passkey.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ChitTextSecondary,
+                                    )
+                                }
+
+                                OutlinedTextField(
+                                    value = pinVerifyInput,
+                                    onValueChange = {
+                                        pinVerifyInput = it.filter(Char::isDigit).take(6)
+                                        error = ""
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("6-digit passkey") },
+                                    placeholder = { Text("••••••") },
+                                    leadingIcon = { Icon(Icons.Rounded.Key, contentDescription = null, tint = ChitAccentText) },
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+                                    keyboardActions = KeyboardActions(onDone = { submitPasskeyLogin() }),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = fieldColors,
+                                )
+
+                                if (error.isNotBlank()) AuthErrorText(error)
+
+                                if (canBiometric) {
+                                    OutlinedButton(
+                                        enabled = !busy,
+                                        onClick = { submitPasskeyLogin() },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(15.dp),
+                                        border = BorderStroke(1.dp, ChitBorderStrong),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ChitTextPrimary),
+                                        contentPadding = PaddingValues(vertical = 13.dp),
+                                    ) {
+                                        Text(if (busy) "Verifying…" else "Verify PIN passkey")
+                                    }
+                                } else {
+                                    PrimaryAuthButton(
+                                        label = "Verify passkey & sign in",
+                                        loading = busy,
+                                        onClick = { submitPasskeyLogin() },
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    TextButton(onClick = { resetToIdentifier() }) { Text("Switch account", color = ChitTextSecondary) }
+                                    TextButton(enabled = !busy, onClick = { resetPasskeyViaEmail() }) {
+                                        Text("Forgot passkey?", color = ChitAccentText)
+                                    }
+                                }
                             }
                         }
 
                         AuthStep.PROFILE_SETUP -> {
-                            val session = pendingSession
-                            val profile = profileDraft
+                            val session = pendingSession ?: activeSession
+                            val profile = profileDraft ?: activeProfile ?: session?.let {
+                                UserProfile(id = it.userId, email = it.email, passkeyConfigured = true)
+                            }
                             if (session != null && profile != null) {
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -549,7 +1006,7 @@ fun OnboardingScreen(
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            "Phone verified · ${AuthProfileClient.formatDisplayPhone(session.phone)}",
+                                            "Verified & passkey locked · ${session.email}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = ChitTextSecondary,
                                         )
@@ -568,7 +1025,7 @@ fun OnboardingScreen(
             }
 
             Text(
-                "Phone verification keeps your account connected to you.",
+                "One biometric passkey belongs strictly to one Chit Chai account.",
                 modifier = Modifier.align(Alignment.CenterHorizontally),
                 style = MaterialTheme.typography.labelSmall,
                 color = ChitTextSecondary.copy(alpha = 0.8f),
@@ -629,7 +1086,7 @@ private fun PrimaryAuthButton(
             containerColor = ChitAccent,
             contentColor = ChitTextPrimary,
         ),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 15.dp),
+        contentPadding = PaddingValues(vertical = 15.dp),
     ) {
         if (loading) {
             CircularProgressIndicator(

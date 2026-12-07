@@ -45,6 +45,10 @@ export default function App() {
     }
     const loaded = await fetchUserProfile(nextSession.user);
     setProfile(loaded);
+    if (loaded && (!loaded.passkey_configured || !loaded.profile_completed)) {
+      const target = document.getElementById('onboarding');
+      if (target) target.scrollIntoView({ behavior: 'smooth' });
+    }
   }, []);
 
   useEffect(() => {

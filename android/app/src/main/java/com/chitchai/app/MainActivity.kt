@@ -1,8 +1,9 @@
 package com.chitchai.app
 
+import android.content.Intent
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -33,11 +34,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.fragment.app.FragmentActivity
 import com.chitchai.app.data.AuthProfileClient
 import com.chitchai.app.data.AuthResult
 import com.chitchai.app.data.AuthSessionStore
@@ -55,21 +57,62 @@ import com.chitchai.app.ui.theme.ChitChaiTheme
 import io.github.fletchmckee.liquid.liquefiable
 import io.github.fletchmckee.liquid.rememberLiquidState
 import kotlinx.coroutines.launch
+import java.net.URLDecoder
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+    private var incomingAuthUri by mutableStateOf<Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        incomingAuthUri = intent?.data
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
         )
-        setContent { ChitChaiTheme { ChitChaiApp() } }
+        setContent {
+            ChitChaiTheme {
+                ChitChaiApp(
+                    pendingAuthUri = incomingAuthUri,
+                    onConsumedAuthUri = { incomingAuthUri = null },
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.data != null) {
+            incomingAuthUri = intent.data
+        }
     }
 }
 
+private fun parseCallbackParams(uri: Uri): Map<String, String> {
+    val result = mutableMapOf<String, String>()
+    uri.queryParameterNames.forEach { key ->
+        uri.getQueryParameter(key)?.let { value -> result[key] = value }
+    }
+    val fragment = uri.fragment.orEmpty()
+    if (fragment.isNotBlank()) {
+        fragment.split("&").forEach { pair ->
+            val parts = pair.split("=", limit = 2)
+            if (parts.size == 2) {
+                val k = runCatching { URLDecoder.decode(parts[0], "UTF-8") }.getOrElse { parts[0] }
+                val v = runCatching { URLDecoder.decode(parts[1], "UTF-8") }.getOrElse { parts[1] }
+                result[k] = v
+            }
+        }
+    }
+    return result
+}
+
 @Composable
-private fun ChitChaiApp() {
+private fun ChitChaiApp(
+    pendingAuthUri: Uri?,
+    onConsumedAuthUri: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sessionStore = remember(context) { AuthSessionStore(context) }
@@ -81,6 +124,31 @@ private fun ChitChaiApp() {
     var sessionRetry by rememberSaveable { mutableIntStateOf(0) }
     var currentTab by rememberSaveable { mutableStateOf(AppTab.CHAT) }
     var showProfile by rememberSaveable { mutableStateOf(false) }
+
+    // Handle chitchai://auth-callback deep link from email confirmation links
+    LaunchedEffect(pendingAuthUri) {
+        val uri = pendingAuthUri ?: return@LaunchedEffect
+        if (uri.scheme == "chitchai" && uri.host == "auth-callback") {
+            val params = parseCallbackParams(uri)
+            val accessToken = params["access_token"].orEmpty()
+            val refreshToken = params["refresh_token"].orEmpty()
+            onConsumedAuthUri()
+            if (accessToken.isNotBlank()) {
+                when (val res = AuthProfileClient.hydrateSessionFromTokens(accessToken, refreshToken)) {
+                    is AuthResult.Success -> {
+                        val sess = res.data
+                        sessionStore.saveSession(sess)
+                        activeSession = sess
+                        val pRes = AuthProfileClient.fetchProfile(sess)
+                        activeProfile = (pRes as? AuthResult.Success)?.data
+                            ?: UserProfile(id = sess.userId, email = sess.email)
+                    }
+                    is AuthResult.Error -> sessionError = res.message
+                    else -> Unit
+                }
+            }
+        }
+    }
 
     LaunchedEffect(activeSession?.userId, sessionRetry) {
         val current = activeSession
@@ -146,10 +214,15 @@ private fun ChitChaiApp() {
             onRetry = { sessionRetry++ },
             onSignOut = { signOut() },
         )
-        activeSession == null || activeProfile?.profileCompleted != true -> {
+        activeSession == null || activeProfile?.passkeyConfigured != true || activeProfile?.profileCompleted != true -> {
             OnboardingScreen(
                 activeSession = activeSession,
                 activeProfile = activeProfile,
+                onSessionUpdated = { session, profile ->
+                    sessionStore.saveSession(session)
+                    activeSession = session
+                    activeProfile = profile
+                },
                 onComplete = { session, profile -> completeAuthentication(session, profile) },
             )
         }
@@ -272,7 +345,7 @@ private fun SessionErrorScreen(
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.68f),
             )
             TextButton(onClick = onRetry, modifier = Modifier.padding(top = 12.dp)) { Text("Try again") }
-            TextButton(onClick = onSignOut) { Text("Use another number") }
+            TextButton(onClick = onSignOut) { Text("Use another account") }
         }
     }
 }

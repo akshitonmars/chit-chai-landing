@@ -19,17 +19,6 @@ sealed interface EarlyAccessResult {
 object EarlyAccessClient {
     private val EMAIL_REGEX = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
 
-    /**
-     * Supabase Auth Phone OTP endpoint (`external_phone_enabled = true`) & `public.mobile_signups`
-     * schema are prepared on the backend. SMS gateway credentials are pending, so onboarding phone
-     * buttons surface an honest status message instead of claiming to send an SMS.
-     */
-    const val PHONE_OTP_PENDING_MESSAGE =
-        "Mobile OTP sign-up is prepared in Supabase Auth and awaiting SMS provider setup (coming soon)."
-
-    fun phoneOtpEndpoint(): String =
-        "${BuildConfig.SUPABASE_URL.trimEnd('/')}/auth/v1/otp"
-
     suspend fun submitWaitlist(rawEmail: String, interest: String): EarlyAccessResult {
         val email = rawEmail.trim().lowercase()
         if (email.isEmpty() || !EMAIL_REGEX.matches(email)) {

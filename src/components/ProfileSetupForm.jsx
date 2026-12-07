@@ -6,7 +6,6 @@ import {
   INTEREST_OPTIONS,
   USERNAME_REGEX,
   checkUsernameAvailability,
-  formatDisplayPhone,
   saveUserProfile,
 } from '../lib/authProfile';
 
@@ -101,7 +100,7 @@ export function ProfileSetupForm({
     setErrorMsg('');
 
     const res = await saveUserProfile(user, {
-      phone: initialProfile?.phone || user?.phone,
+      email: initialProfile?.email || user?.email,
       full_name: cleanName,
       username: cleanHandle,
       bio,
@@ -121,6 +120,7 @@ export function ProfileSetupForm({
   };
 
   const isYellowAvatar = avatarColor.toUpperCase() === '#FFCC00';
+  const verifiedEmail = user?.email || initialProfile?.email || '';
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
@@ -143,8 +143,8 @@ export function ProfileSetupForm({
               {username.trim() ? `@${username.trim().toLowerCase()}` : '@your_handle'}
               {city.trim() ? ` · ${city.trim()}` : ''}
             </div>
-            <div className="mt-0.5 font-mono text-[11px] text-[#5A5A60]">
-              Verified: {formatDisplayPhone(user?.phone || initialProfile?.phone)}
+            <div className="mt-0.5 truncate font-mono text-[11px] text-[#5A5A60]">
+              Verified: {verifiedEmail}
             </div>
           </div>
         </div>

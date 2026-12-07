@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,7 @@ import com.chitchai.app.ui.theme.ChitAccent
 import com.chitchai.app.ui.theme.ChitAccentText
 import com.chitchai.app.ui.theme.ChitBorderStrong
 import com.chitchai.app.ui.theme.ChitDanger
+import com.chitchai.app.ui.theme.ChitSuccess
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
 import kotlinx.coroutines.launch
@@ -45,10 +47,16 @@ fun MinimalProfileForm(
     initialProfile: UserProfile,
     submitLabel: String,
     onSaved: (UserProfile) -> Unit,
+    onCancel: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var displayName by rememberSaveable(initialProfile.id) { mutableStateOf(initialProfile.fullName) }
     var username by rememberSaveable(initialProfile.id) { mutableStateOf(initialProfile.username) }
+    var city by rememberSaveable(initialProfile.id) { mutableStateOf(initialProfile.city) }
+    var bio by rememberSaveable(initialProfile.id) { mutableStateOf(initialProfile.bio) }
+    var handleHint by rememberSaveable { mutableStateOf("") }
+    var handleOk by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var checkingHandle by rememberSaveable { mutableStateOf(false) }
     var saving by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf("") }
 
@@ -83,14 +91,77 @@ fun MinimalProfileForm(
             value = username,
             onValueChange = {
                 username = it.lowercase().filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(24)
+                handleHint = ""
+                handleOk = null
                 error = ""
             },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Username") },
             placeholder = { Text("your_username") },
             prefix = { Text("@", color = ChitAccentText) },
+            trailingIcon = {
+                TextButton(
+                    enabled = !checkingHandle && username.length >= 3,
+                    onClick = {
+                        checkingHandle = true
+                        handleHint = ""
+                        scope.launch {
+                            when (val res = AuthProfileClient.checkUsernameAvailable(username, session.accessToken)) {
+                                is AuthResult.Success -> {
+                                    handleOk = res.data
+                                    handleHint = if (res.data) "@$username available" else "@$username taken"
+                                }
+                                is AuthResult.Error -> {
+                                    handleOk = null
+                                    handleHint = res.message
+                                }
+                                else -> Unit
+                            }
+                            checkingHandle = false
+                        }
+                    },
+                ) {
+                    Text(if (checkingHandle) "…" else "Check", color = ChitAccentText)
+                }
+            },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            shape = RoundedCornerShape(15.dp),
+            colors = colors,
+        )
+        if (handleHint.isNotBlank()) {
+            Text(
+                handleHint,
+                style = MaterialTheme.typography.labelSmall,
+                color = when (handleOk) {
+                    true -> ChitSuccess
+                    false -> ChitDanger
+                    null -> ChitTextSecondary
+                },
+            )
+        }
+        OutlinedTextField(
+            value = city,
+            onValueChange = {
+                city = it.take(40)
+                error = ""
+            },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("City or metro zone") },
+            placeholder = { Text("e.g. Chandigarh") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            shape = RoundedCornerShape(15.dp),
+            colors = colors,
+        )
+        OutlinedTextField(
+            value = bio,
+            onValueChange = { bio = it.take(160) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Bio (${bio.length}/160)") },
+            placeholder = { Text("A short intro for Stalls") },
+            minLines = 2,
+            maxLines = 3,
             shape = RoundedCornerShape(15.dp),
             colors = colors,
         )
@@ -105,17 +176,23 @@ fun MinimalProfileForm(
             onClick = {
                 val cleanName = displayName.trim()
                 val cleanUsername = username.trim().lowercase()
+                val cleanCity = city.trim()
                 when {
                     cleanName.length < 2 -> error = "Enter a display name with at least 2 characters."
                     !AuthProfileClient.USERNAME_REGEX.matches(cleanUsername) ->
                         error = "Use 3–24 lowercase letters, numbers or underscores."
+                    cleanCity.isEmpty() -> error = "Enter your city or broad metro zone."
                     else -> {
                         saving = true
                         error = ""
                         scope.launch {
                             val draft = initialProfile.copy(
+                                email = session.email,
                                 fullName = cleanName,
                                 username = cleanUsername,
+                                city = cleanCity,
+                                bio = bio.trim(),
+                                passkeyConfigured = true,
                                 profileCompleted = true,
                             )
                             when (val result = AuthProfileClient.saveProfile(session, draft)) {
@@ -152,6 +229,15 @@ fun MinimalProfileForm(
                 Text("Saving…", fontWeight = FontWeight.SemiBold)
             } else {
                 Text(submitLabel, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+            }
+        }
+
+        if (onCancel != null) {
+            TextButton(
+                onClick = onCancel,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Cancel", color = ChitTextSecondary)
             }
         }
     }
