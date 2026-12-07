@@ -706,7 +706,7 @@ export function OnboardingSection({
                 </div>
 
                 <p className="mt-2.5 text-sm text-[#5A5A60]">
-                  We sent a 6-digit verification code via Resend to{' '}
+                  We sent a 6-digit verification code to{' '}
                   <span className="font-mono font-semibold text-[#0D0D0D]">{pendingEmail}</span>.
                   Enter the 6-digit code below to continue.
                 </p>

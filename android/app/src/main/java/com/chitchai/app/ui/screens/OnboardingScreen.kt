@@ -695,7 +695,7 @@ fun OnboardingScreen(
                                     Icon(Icons.Rounded.MarkEmailRead, contentDescription = null, tint = ChitAccentText, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        "Enter the 6-digit verification code sent via Resend to $pendingEmail.",
+                                        "Enter the 6-digit verification code sent to $pendingEmail (check Spam/Updates if missing).",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = ChitTextPrimary,
                                     )

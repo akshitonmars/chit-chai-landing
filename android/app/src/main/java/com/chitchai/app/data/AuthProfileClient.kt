@@ -223,7 +223,7 @@ object AuthProfileClient {
                     )
                 code >= 500 || body.lowercase().contains("error sending") ->
                     AuthResult.Error(
-                        "Resend could not deliver to $email. Without a verified custom domain, Resend sandbox (onboarding@resend.dev) only delivers to your own Resend account email."
+                        "Unable to deliver verification code to $email right now. Check the email address and try again."
                     )
                 else -> AuthResult.Error(extractErrorMessage(body, "Failed to send verification code (HTTP $code)."))
             }

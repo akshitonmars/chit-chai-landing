@@ -177,7 +177,7 @@ export async function sendEmailVerificationOtp(email, createUser = true) {
     if (error.status >= 500 || lower.includes('error sending')) {
       return {
         ok: false,
-        message: `Resend could not deliver to ${cleanEmail}. Without a verified custom domain, Resend sandbox (onboarding@resend.dev) only delivers to your own Resend account email.`,
+        message: `Unable to deliver verification code to ${cleanEmail} right now. Check the email address and try again.`,
       };
     }
     return { ok: false, message: msg || 'Unable to send verification code.' };
