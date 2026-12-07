@@ -138,7 +138,7 @@ object AuthProfileClient {
         return digits == "919876543210" || digits == "15555550100"
     }
 
-    suspend fun sendPhoneOtp(e164Phone: String, isSignUp: Boolean): AuthResult<Unit> {
+    suspend fun sendPhoneOtp(e164Phone: String): AuthResult<Unit> {
         val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
         val anonKey = BuildConfig.SUPABASE_ANON_KEY.trim()
         if (baseUrl.isEmpty() || anonKey.isEmpty()) {
@@ -147,7 +147,7 @@ object AuthProfileClient {
 
         val payload = JSONObject()
             .put("phone", e164Phone)
-            .put("create_user", isSignUp)
+            .put("create_user", true)
             .toString()
 
         return withContext(Dispatchers.IO) {
@@ -401,7 +401,7 @@ object AuthProfileClient {
                 )
             lower.contains("otp_disabled") || lower.contains("signups not allowed") ->
                 AuthResult.AccountNotFound(
-                    "No Chit Chai account is registered with that mobile number yet. Switch to Sign Up to register."
+                    "We could not send a verification code to this number. Check the number and try again."
                 )
             else ->
                 AuthResult.Error(extractErrorMessage(body, "Failed to send OTP (HTTP $code)."))

@@ -7,38 +7,24 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountTree
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,44 +32,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.chitchai.app.data.AuthProfileClient
 import com.chitchai.app.data.AuthResult
 import com.chitchai.app.data.AuthSessionStore
 import com.chitchai.app.data.UserProfile
+import com.chitchai.app.data.UserSession
 import com.chitchai.app.ui.components.AppTab
 import com.chitchai.app.ui.components.ChitChaiBottomBar
-import com.chitchai.app.ui.components.ChitChaiTopBar
-import com.chitchai.app.ui.components.openChitChaiWebsite
-import com.chitchai.app.ui.components.shareChitChai
-import com.chitchai.app.ui.screens.AccessScreen
-import com.chitchai.app.ui.screens.ConceptScreen
+import com.chitchai.app.ui.screens.ChatScreen
 import com.chitchai.app.ui.screens.DiscoverScreen
-import com.chitchai.app.ui.screens.HomeScreen
 import com.chitchai.app.ui.screens.OnboardingScreen
 import com.chitchai.app.ui.screens.ProfileScreen
-import com.chitchai.app.ui.theme.ChitAccentMuted
-import com.chitchai.app.ui.theme.ChitAccentText
+import com.chitchai.app.ui.screens.StallsScreen
 import com.chitchai.app.ui.theme.ChitBackground
 import com.chitchai.app.ui.theme.ChitChaiTheme
-import com.chitchai.app.ui.theme.ChitGlassEdge
-import com.chitchai.app.ui.theme.ChitTextPrimary
-import com.chitchai.app.ui.theme.ChitTextSecondary
-import com.chitchai.app.ui.theme.chitGlassChrome
-import com.chitchai.app.ui.theme.chitGlassSource
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import io.github.fletchmckee.liquid.liquefiable
 import io.github.fletchmckee.liquid.rememberLiquidState
 import kotlinx.coroutines.launch
@@ -96,141 +62,189 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
         )
-        setContent {
-            ChitChaiTheme { ChitChaiApp() }
-        }
+        setContent { ChitChaiTheme { ChitChaiApp() } }
     }
 }
 
 @Composable
 private fun ChitChaiApp() {
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val sessionStore = remember(context) { AuthSessionStore(context) }
 
     var activeSession by remember { mutableStateOf(sessionStore.loadSession()) }
     var activeProfile by remember { mutableStateOf<UserProfile?>(null) }
-    var showOnboarding by rememberSaveable { mutableStateOf(activeSession == null) }
-    var currentTab by rememberSaveable { mutableStateOf(AppTab.HOME) }
+    var isCheckingSession by remember { mutableStateOf(activeSession != null) }
+    var sessionError by remember { mutableStateOf("") }
+    var sessionRetry by rememberSaveable { mutableIntStateOf(0) }
+    var currentTab by rememberSaveable { mutableStateOf(AppTab.CHAT) }
+    var showProfile by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(activeSession?.userId) {
-        val current = activeSession ?: return@LaunchedEffect
+    LaunchedEffect(activeSession?.userId, sessionRetry) {
+        val current = activeSession
+        if (current == null) {
+            isCheckingSession = false
+            activeProfile = null
+            sessionError = ""
+            return@LaunchedEffect
+        }
+
+        isCheckingSession = true
+        sessionError = ""
         val nowSec = System.currentTimeMillis() / 1000L
         val validSession = if (current.expiresAtEpochSec > 0L && nowSec > current.expiresAtEpochSec - 60L) {
             when (val refreshed = AuthProfileClient.refreshSession(current.refreshToken)) {
-                is AuthResult.Success -> {
-                    sessionStore.saveSession(refreshed.data)
-                    activeSession = refreshed.data
-                    refreshed.data
+                is AuthResult.Success -> refreshed.data
+                is AuthResult.Error -> {
+                    sessionError = refreshed.message
+                    null
                 }
-                else -> current
+                else -> null
             }
         } else current
 
-        when (val res = AuthProfileClient.fetchProfile(validSession)) {
-            is AuthResult.Success -> {
-                activeProfile = res.data
-                if (!res.data.profileCompleted) showOnboarding = true
+        if (validSession != null) {
+            when (val result = AuthProfileClient.fetchProfile(validSession)) {
+                is AuthResult.Success -> {
+                    activeSession = validSession
+                    activeProfile = result.data
+                    sessionStore.saveSession(validSession)
+                }
+                is AuthResult.Error -> sessionError = result.message
+                else -> sessionError = "Unable to load your profile."
             }
-            else -> Unit
         }
+        isCheckingSession = false
     }
 
-    Crossfade(targetState = showOnboarding, label = "onboardingGate") { inOnboarding ->
-        if (inOnboarding) {
+    fun completeAuthentication(session: UserSession, profile: UserProfile) {
+        sessionStore.saveSession(session)
+        activeSession = session
+        activeProfile = profile
+        sessionError = ""
+        currentTab = AppTab.CHAT
+        showProfile = false
+    }
+
+    fun signOut() {
+        val token = activeSession?.accessToken.orEmpty()
+        sessionStore.clearSession()
+        activeSession = null
+        activeProfile = null
+        currentTab = AppTab.CHAT
+        showProfile = false
+        sessionError = ""
+        scope.launch { AuthProfileClient.signOut(token) }
+    }
+
+    when {
+        isCheckingSession -> SessionGateScreen("Loading your Chit Chai profile…")
+        sessionError.isNotBlank() && activeSession != null -> SessionErrorScreen(
+            message = sessionError,
+            onRetry = { sessionRetry++ },
+            onSignOut = { signOut() },
+        )
+        activeSession == null || activeProfile?.profileCompleted != true -> {
             OnboardingScreen(
                 activeSession = activeSession,
                 activeProfile = activeProfile,
-                onAuthCompleted = { session, profile ->
-                    sessionStore.saveSession(session)
-                    activeSession = session
-                    activeProfile = profile
-                },
-                onFinishOnboarding = { showOnboarding = false },
-                onOpenEmailWaitlist = {
-                    currentTab = AppTab.ACCESS
-                    showOnboarding = false
-                },
+                onComplete = { session, profile -> completeAuthentication(session, profile) },
             )
-        } else {
+        }
+        else -> {
             val statusInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val navigationInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            val screenPadding = PaddingValues(
-                top = statusInset + 72.dp,
+            val contentPadding = PaddingValues(
+                top = statusInset + 16.dp,
                 bottom = navigationInset + 104.dp,
             )
-            val backdrop = rememberLayerBackdrop()
             val liquidState = rememberLiquidState()
 
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(ChitBackground),
+                modifier = Modifier.fillMaxSize().background(ChitBackground),
             ) {
-                // Capture the scrolling screen once; the glass bars are
-                // siblings above this layer, never children of the capture.
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .liquefiable(liquidState)
-                        .chitGlassSource(backdrop),
-                ) {
-                    Crossfade(targetState = currentTab, label = "tabCrossfade") { tab ->
-                        when (tab) {
-                            AppTab.HOME -> HomeScreen(
-                                contentPadding = screenPadding,
-                                onNavigateToConcept = { currentTab = AppTab.CONCEPT },
-                                onNavigateToEarlyAccess = { currentTab = AppTab.ACCESS },
+                // The page is the sampling plane. Glass controls are sibling layers
+                // above it, so the shader never samples its own output.
+                Box(modifier = Modifier.fillMaxSize().liquefiable(liquidState)) {
+                    Crossfade(targetState = showProfile to currentTab, label = "mainDestination") { destination ->
+                        if (destination.first) {
+                            ProfileScreen(
+                                contentPadding = contentPadding,
+                                session = activeSession!!,
+                                profile = activeProfile!!,
+                                onProfileUpdated = { activeProfile = it },
+                                onSignOut = { signOut() },
                             )
-                            AppTab.CONCEPT -> ConceptScreen(contentPadding = screenPadding)
-                            AppTab.DISCOVER -> DiscoverScreen(contentPadding = screenPadding)
-                            AppTab.ACCESS -> AccessScreen(contentPadding = screenPadding)
-                            AppTab.PROFILE -> ProfileScreen(
-                                contentPadding = screenPadding,
-                                session = activeSession,
-                                profile = activeProfile,
-                                onStartAuthOnboarding = { showOnboarding = true },
-                                onProfileUpdated = { updated -> activeProfile = updated },
-                                onSignOut = {
-                                    val token = activeSession?.accessToken.orEmpty()
-                                    sessionStore.clearSession()
-                                    activeSession = null
-                                    activeProfile = null
-                                    showOnboarding = true
-                                    scope.launch { AuthProfileClient.signOut(token) }
-                                },
-                            )
+                        } else {
+                            when (destination.second) {
+                                AppTab.CHAT -> ChatScreen(contentPadding)
+                                AppTab.STALLS -> StallsScreen(contentPadding)
+                                AppTab.DISCOVER -> DiscoverScreen(contentPadding)
+                            }
                         }
                     }
                 }
 
-                ChitChaiTopBar(
-                    signedInHandle = activeProfile?.username?.takeIf { it.isNotBlank() },
-                    onOpenOnboarding = { showOnboarding = true },
-                    onOpenProfile = { currentTab = AppTab.PROFILE },
-                    onOpenWeb = { openChitChaiWebsite(context) },
-                    onShareApp = { shareChitChai(context) },
-                    backdrop = backdrop,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
-
                 ChitChaiBottomBar(
                     currentTab = currentTab,
-                    backdrop = backdrop,
+                    profileIsOpen = showProfile,
                     liquidState = liquidState,
                     onSelectTab = { tab ->
-                        if (tab != currentTab) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            currentTab = tab
-                        }
+                        currentTab = tab
+                        showProfile = false
                     },
+                    onOpenProfile = { showProfile = true },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 14.dp)
                         .padding(bottom = navigationInset + 10.dp),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun SessionGateScreen(message: String) {
+    Box(
+        modifier = Modifier.fillMaxSize().background(ChitBackground),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+            Text(
+                text = message,
+                modifier = Modifier.padding(top = 16.dp),
+                color = MaterialTheme.colorScheme.onBackground,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SessionErrorScreen(
+    message: String,
+    onRetry: () -> Unit,
+    onSignOut: () -> Unit,
+) {
+    Box(
+        modifier = Modifier.fillMaxSize().background(ChitBackground),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier.padding(28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("Couldn't load your profile", style = MaterialTheme.typography.titleLarge)
+            Text(
+                message,
+                modifier = Modifier.padding(top = 8.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.68f),
+            )
+            TextButton(onClick = onRetry, modifier = Modifier.padding(top = 12.dp)) { Text("Try again") }
+            TextButton(onClick = onSignOut) { Text("Use another number") }
         }
     }
 }

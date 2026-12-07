@@ -1,16 +1,14 @@
 package com.chitchai.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,8 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,22 +29,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.AccountTree
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
-import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Phone
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Sms
-import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,7 +53,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -76,62 +67,30 @@ import com.chitchai.app.data.AuthProfileClient
 import com.chitchai.app.data.AuthResult
 import com.chitchai.app.data.UserProfile
 import com.chitchai.app.data.UserSession
-import com.chitchai.app.ui.components.ChitCard
 import com.chitchai.app.ui.components.ChitChaiLogoMark
-import com.chitchai.app.ui.components.ProfileSetupForm
-import com.chitchai.app.ui.components.SectionEyebrow
+import com.chitchai.app.ui.components.MinimalProfileForm
 import com.chitchai.app.ui.theme.ChitAccent
 import com.chitchai.app.ui.theme.ChitAccentMuted
 import com.chitchai.app.ui.theme.ChitAccentText
 import com.chitchai.app.ui.theme.ChitBackground
 import com.chitchai.app.ui.theme.ChitBorderStrong
-import com.chitchai.app.ui.theme.ChitBorderSubtle
 import com.chitchai.app.ui.theme.ChitDanger
-import com.chitchai.app.ui.theme.ChitSuccess
-import com.chitchai.app.ui.theme.ChitSurface
-import com.chitchai.app.ui.theme.ChitSurfaceElevated
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
+import io.github.fletchmckee.liquid.LiquidState
+import io.github.fletchmckee.liquid.liquid
+import io.github.fletchmckee.liquid.liquefiable
+import io.github.fletchmckee.liquid.rememberLiquidState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private data class OnboardingSlide(
-    val eyebrow: String,
-    val title: String,
-    val subtitle: String,
-    val badge: String,
-    val icon: ImageVector,
-)
-
-private enum class OnboardingAuthStep {
-    PHONE_ENTRY,
-    OTP_VERIFY,
+private enum class AuthStep {
+    WELCOME,
+    PHONE,
+    OTP,
+    EXISTING_PROFILE,
     PROFILE_SETUP,
 }
-
-private val ONBOARDING_SLIDES = listOf(
-    OnboardingSlide(
-        eyebrow = "Welcome to Chit Chai",
-        title = "Good conversations deserve better spaces.",
-        subtitle = "Start with quiet 1-on-1 chats or step into lively city Stalls—designed for belonging without the group chat chaos.",
-        badge = "TALK · Independent",
-        icon = Icons.Rounded.ChatBubbleOutline,
-    ),
-    OnboardingSlide(
-        eyebrow = "Branch Like Code",
-        title = "Stalls grow cleanly into Sub-Stalls.",
-        subtitle = "Instead of drowning everyone in one noisy timeline, growing Stalls branch by topic, city meetup, or marketplace thread.",
-        badge = "Root -> Sub-Stalls",
-        icon = Icons.Rounded.AccountTree,
-    ),
-    OnboardingSlide(
-        eyebrow = "Privacy & Keepers",
-        title = "Public, anonymous, or invite-only.",
-        subtitle = "Switch identity per Stall, discover nearby communities by broad area zones only, and rely on accountable Keepers.",
-        badge = "Your identity, your choice",
-        icon = Icons.Rounded.Shield,
-    ),
-)
 
 private val COUNTRY_CODES = listOf("+91", "+1", "+44", "+65")
 
@@ -139,835 +98,556 @@ private val COUNTRY_CODES = listOf("+91", "+1", "+44", "+65")
 fun OnboardingScreen(
     activeSession: UserSession?,
     activeProfile: UserProfile?,
-    onAuthCompleted: (UserSession, UserProfile) -> Unit,
-    onFinishOnboarding: () -> Unit,
-    onOpenEmailWaitlist: () -> Unit,
+    onComplete: (UserSession, UserProfile) -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
+    val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(pageCount = { ONBOARDING_SLIDES.size })
+    val liquidState = rememberLiquidState()
 
-    var authStep by rememberSaveable(activeSession?.userId) {
+    var step by rememberSaveable(activeSession?.userId) {
         mutableStateOf(
-            if (activeSession != null && activeProfile?.profileCompleted != true) {
-                OnboardingAuthStep.PROFILE_SETUP
-            } else {
-                OnboardingAuthStep.PHONE_ENTRY
-            }
+            when {
+                activeSession == null -> AuthStep.WELCOME
+                activeProfile?.profileCompleted == true -> AuthStep.EXISTING_PROFILE
+                else -> AuthStep.PROFILE_SETUP
+            },
         )
     }
-
-    var isSignUpMode by rememberSaveable { mutableStateOf(true) }
     var countryCode by rememberSaveable { mutableStateOf("+91") }
     var phoneDigits by rememberSaveable { mutableStateOf("") }
-    var otpCode by rememberSaveable { mutableStateOf("") }
-    var resendSecondsLeft by rememberSaveable { mutableIntStateOf(0) }
+    var otp by rememberSaveable { mutableStateOf("") }
+    var resendSeconds by rememberSaveable { mutableIntStateOf(0) }
+    var pendingSession by remember(activeSession?.userId) { mutableStateOf(activeSession) }
+    var profileDraft by remember(activeProfile?.id) { mutableStateOf(activeProfile) }
+    var sendingCode by rememberSaveable { mutableStateOf(false) }
+    var verifyingCode by rememberSaveable { mutableStateOf(false) }
+    var error by rememberSaveable { mutableStateOf("") }
 
-    var sessionObj by remember(activeSession?.userId) {
-        mutableStateOf<UserSession?>(activeSession)
-    }
-    var profileDraft by remember(activeProfile?.id) {
-        mutableStateOf<UserProfile?>(activeProfile)
-    }
-
-    var loadingOtpSend by rememberSaveable { mutableStateOf(false) }
-    var loadingOtpVerify by rememberSaveable { mutableStateOf(false) }
-    var authError by rememberSaveable { mutableStateOf("") }
-    var showSmsProviderHelper by rememberSaveable { mutableStateOf(false) }
-    var showOfferSwitchToSignUp by rememberSaveable { mutableStateOf(false) }
-
-    LaunchedEffect(resendSecondsLeft) {
-        if (resendSecondsLeft > 0) {
+    LaunchedEffect(resendSeconds) {
+        if (resendSeconds > 0) {
             delay(1_000L)
-            resendSecondsLeft -= 1
+            resendSeconds -= 1
         }
     }
 
-    val currentE164Phone = AuthProfileClient.formatE164Phone(countryCode, phoneDigits)
+    val e164Phone = AuthProfileClient.formatE164Phone(countryCode, phoneDigits)
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = ChitTextPrimary,
+        unfocusedBorderColor = ChitBorderStrong,
+        focusedLabelColor = ChitTextSecondary,
+        unfocusedLabelColor = ChitTextSecondary,
+        focusedTextColor = ChitTextPrimary,
+        unfocusedTextColor = ChitTextPrimary,
+        cursorColor = ChitTextPrimary,
+        focusedContainerColor = Color.White.copy(alpha = 0.24f),
+        unfocusedContainerColor = Color.White.copy(alpha = 0.24f),
+    )
 
     fun requestOtp() {
-        if (loadingOtpSend) return
-        val cleanDigits = phoneDigits.filter { it.isDigit() }
-        if (cleanDigits.length < 7) {
-            authError = "Enter a valid mobile number (at least 7 digits)."
+        if (sendingCode) return
+        if (phoneDigits.filter(Char::isDigit).length < 7) {
+            error = "Enter a valid phone number."
             return
         }
         focusManager.clearFocus()
-        loadingOtpSend = true
-        authError = ""
-        showSmsProviderHelper = false
-        showOfferSwitchToSignUp = false
-
+        sendingCode = true
+        error = ""
         scope.launch {
-            when (val res = AuthProfileClient.sendPhoneOtp(currentE164Phone, isSignUpMode)) {
+            when (val result = AuthProfileClient.sendPhoneOtp(e164Phone)) {
                 is AuthResult.Success -> {
-                    loadingOtpSend = false
-                    otpCode = ""
-                    resendSecondsLeft = 30
-                    authStep = OnboardingAuthStep.OTP_VERIFY
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    sendingCode = false
+                    otp = ""
+                    resendSeconds = 30
+                    step = AuthStep.OTP
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
                 is AuthResult.SmsProviderUnavailable -> {
-                    loadingOtpSend = false
-                    authError = res.message
-                    showSmsProviderHelper = true
+                    sendingCode = false
+                    error = result.message
                 }
                 is AuthResult.AccountNotFound -> {
-                    loadingOtpSend = false
-                    authError = res.message
-                    showOfferSwitchToSignUp = true
+                    sendingCode = false
+                    error = result.message
                 }
                 is AuthResult.Error -> {
-                    loadingOtpSend = false
-                    authError = res.message
+                    sendingCode = false
+                    error = result.message
                 }
             }
         }
     }
 
-    fun verifyOtpCode() {
-        if (loadingOtpVerify) return
-        val cleanOtp = otpCode.filter { it.isDigit() }
-        if (cleanOtp.length != 6) {
-            authError = "Enter the 6-digit verification code."
+    fun verifyOtp() {
+        if (verifyingCode) return
+        if (otp.filter(Char::isDigit).length != 6) {
+            error = "Enter the 6-digit code."
             return
         }
         focusManager.clearFocus()
-        loadingOtpVerify = true
-        authError = ""
-
+        verifyingCode = true
+        error = ""
         scope.launch {
-            when (val res = AuthProfileClient.verifyPhoneOtp(currentE164Phone, cleanOtp)) {
+            when (val result = AuthProfileClient.verifyPhoneOtp(e164Phone, otp)) {
                 is AuthResult.Success -> {
-                    val session = res.data
-                    sessionObj = session
-                    when (val profileRes = AuthProfileClient.fetchProfile(session)) {
+                    val verifiedSession = result.data
+                    when (val profileResult = AuthProfileClient.fetchProfile(verifiedSession)) {
                         is AuthResult.Success -> {
-                            loadingOtpVerify = false
-                            val loaded = profileRes.data
-                            profileDraft = loaded
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onAuthCompleted(session, loaded)
-                            if (loaded.profileCompleted) {
-                                onFinishOnboarding()
+                            pendingSession = verifiedSession
+                            profileDraft = profileResult.data
+                            verifyingCode = false
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            step = if (profileResult.data.profileCompleted) {
+                                AuthStep.EXISTING_PROFILE
                             } else {
-                                authStep = OnboardingAuthStep.PROFILE_SETUP
+                                AuthStep.PROFILE_SETUP
                             }
                         }
                         is AuthResult.Error -> {
-                            loadingOtpVerify = false
-                            val emptyProfile = UserProfile(
-                                id = session.userId,
-                                phone = AuthProfileClient.formatDisplayPhone(session.phone),
-                            )
-                            profileDraft = emptyProfile
-                            onAuthCompleted(session, emptyProfile)
-                            authStep = OnboardingAuthStep.PROFILE_SETUP
+                            verifyingCode = false
+                            error = profileResult.message
                         }
-                        else -> loadingOtpVerify = false
+                        else -> {
+                            verifyingCode = false
+                            error = "Unable to load your profile."
+                        }
                     }
                 }
                 is AuthResult.Error -> {
-                    loadingOtpVerify = false
-                    authError = res.message
+                    verifyingCode = false
+                    error = result.message
                 }
-                else -> loadingOtpVerify = false
+                else -> {
+                    verifyingCode = false
+                    error = "Unable to verify this code."
+                }
             }
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ChitBackground)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+    fun resetToPhone() {
+        val token = pendingSession?.accessToken.orEmpty()
+        pendingSession = null
+        profileDraft = null
+        otp = ""
+        error = ""
+        step = AuthStep.PHONE
+        if (token.isNotBlank()) scope.launch { AuthProfileClient.signOut(token) }
+    }
+
+    BackHandler(enabled = step != AuthStep.WELCOME) {
+        when (step) {
+            AuthStep.PHONE -> step = AuthStep.WELCOME
+            AuthStep.OTP -> {
+                otp = ""
+                error = ""
+                step = AuthStep.PHONE
+            }
+            AuthStep.EXISTING_PROFILE -> resetToPhone()
+            AuthStep.PROFILE_SETUP -> if (pendingSession == null) step = AuthStep.PHONE
+            AuthStep.WELCOME -> Unit
+        }
+    }
+
+    Box(
+        modifier = Modifier.fillMaxSize().background(ChitBackground),
     ) {
-        // Top Header Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ChitChaiLogoMark(size = 34.dp)
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = "Chit Chai",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = ChitTextPrimary,
-                )
-            }
-            TextButton(onClick = onFinishOnboarding) {
-                Text(
-                    text = if (authStep == OnboardingAuthStep.PROFILE_SETUP) "Do Later" else "Skip",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = ChitTextSecondary,
-                )
-            }
+        // The color field behind this layer gives the shader something to refract.
+        Box(modifier = Modifier.fillMaxSize().liquefiable(liquidState)) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 90.dp, end = 10.dp)
+                    .size(260.dp)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(Color(0x66FFD76A), Color(0x18FFD76A), Color.Transparent),
+                        ),
+                        CircleShape,
+                    ),
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 8.dp, bottom = 90.dp)
+                    .size(230.dp)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(Color(0x3387B8D9), Color(0x127AB1CE), Color.Transparent),
+                        ),
+                        CircleShape,
+                    ),
+            )
         }
 
-        AnimatedContent(targetState = authStep, label = "onboardingAuthStep") { step ->
-            when (step) {
-                OnboardingAuthStep.PROFILE_SETUP -> {
-                    val activeSess = sessionObj ?: activeSession
-                    val activeDraft = profileDraft ?: activeProfile ?: activeSess?.let {
-                        UserProfile(
-                            id = it.userId,
-                            phone = AuthProfileClient.formatDisplayPhone(it.phone),
-                        )
-                    }
-                    if (activeSess != null && activeDraft != null) {
-                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            SectionEyebrow(text = "Step 2 of 2 · Complete Your Profile")
-                            Text(
-                                text = "Set up your Chit Chai identity.",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = ChitTextPrimary,
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Verified,
-                                    contentDescription = null,
-                                    tint = ChitSuccess,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Mobile verified: ${AuthProfileClient.formatDisplayPhone(activeSess.phone)}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = ChitSuccess,
-                                )
-                            }
-
-                            ProfileSetupForm(
-                                session = activeSess,
-                                initialProfile = activeDraft,
-                                submitLabel = "Save Profile & Enter Chit Chai",
-                                onSaved = { saved ->
-                                    profileDraft = saved
-                                    onAuthCompleted(activeSess, saved)
-                                    onFinishOnboarding()
-                                },
-                            )
-                        }
-                    }
-                }
-
-                OnboardingAuthStep.OTP_VERIFY -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        SectionEyebrow(text = if (isSignUpMode) "Verify Sign Up" else "Verify Login")
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 22.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ChitChaiLogoMark(size = 38.dp)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(
-                            text = "Enter the 6-digit OTP.",
-                            style = MaterialTheme.typography.headlineMedium,
+                            "Chit Chai",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                             color = ChitTextPrimary,
                         )
                         Text(
-                            text = "We sent a one-time code to $currentE164Phone via Supabase Auth.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = ChitTextSecondary,
+                            "TALK",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = 1.4.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = ChitAccentText,
                         )
-
-                        if (AuthProfileClient.isConfiguredTestNumber(currentE164Phone)) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(ChitAccentMuted)
-                                    .border(1.dp, ChitAccent.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Info,
-                                    contentDescription = null,
-                                    tint = ChitAccentText,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Supabase test OTP active for $currentE164Phone — enter code 123456.",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = ChitTextPrimary,
-                                )
-                            }
-                        }
-
-                        ChitCard(
-                            containerColor = ChitSurface,
-                            borderColor = ChitBorderStrong,
-                        ) {
-                            OutlinedTextField(
-                                value = otpCode,
-                                onValueChange = { raw ->
-                                    otpCode = raw.filter { it.isDigit() }.take(6)
-                                    authError = ""
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                label = { Text("6-digit verification code") },
-                                placeholder = { Text("123456") },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Sms,
-                                        contentDescription = null,
-                                        tint = ChitAccentText,
-                                    )
-                                },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Number,
-                                    imeAction = ImeAction.Done,
-                                ),
-                                keyboardActions = KeyboardActions(onDone = { verifyOtpCode() }),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = ChitTextPrimary,
-                                    unfocusedBorderColor = ChitBorderStrong,
-                                    focusedLabelColor = ChitTextPrimary,
-                                    unfocusedLabelColor = ChitTextSecondary,
-                                    focusedTextColor = ChitTextPrimary,
-                                    unfocusedTextColor = ChitTextPrimary,
-                                    cursorColor = ChitTextPrimary,
-                                    focusedContainerColor = ChitBackground,
-                                    unfocusedContainerColor = ChitBackground,
-                                ),
-                            )
-
-                            if (authError.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text(
-                                    text = authError,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-                                    color = ChitDanger,
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(14.dp))
-
-                            Button(
-                                onClick = { verifyOtpCode() },
-                                enabled = !loadingOtpVerify,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = ChitAccent,
-                                    contentColor = ChitTextPrimary,
-                                ),
-                                contentPadding = PaddingValues(vertical = 14.dp),
-                            ) {
-                                if (loadingOtpVerify) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        color = ChitTextPrimary,
-                                        strokeWidth = 2.dp,
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "Verifying OTP...",
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    )
-                                } else {
-                                    Text(
-                                        text = if (isSignUpMode) "Verify & Create Profile" else "Verify & Log In",
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(17.dp),
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                TextButton(
-                                    onClick = {
-                                        authError = ""
-                                        otpCode = ""
-                                        authStep = OnboardingAuthStep.PHONE_ENTRY
-                                    },
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                        contentDescription = null,
-                                        tint = ChitTextSecondary,
-                                        modifier = Modifier.size(15.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "Change number",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = ChitTextSecondary,
-                                    )
-                                }
-
-                                TextButton(
-                                    enabled = resendSecondsLeft == 0 && !loadingOtpSend,
-                                    onClick = { requestOtp() },
-                                ) {
-                                    Text(
-                                        text = if (resendSecondsLeft > 0) {
-                                            "Resend in ${resendSecondsLeft}s"
-                                        } else {
-                                            "Resend OTP"
-                                        },
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = if (resendSecondsLeft > 0) ChitTextSecondary else ChitAccentText,
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
 
-                OnboardingAuthStep.PHONE_ENTRY -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        // 3-Slide Interactive Pager
-                        HorizontalPager(
-                            state = pagerState,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { page ->
-                            val slide = ONBOARDING_SLIDES[page]
-                            ChitCard(
-                                containerColor = ChitSurface,
-                                borderColor = ChitBorderSubtle,
-                            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = when (step) {
+                            AuthStep.WELCOME -> "Conversations start here."
+                            AuthStep.PHONE -> "Continue with your number."
+                            AuthStep.OTP -> "One quick verification."
+                            AuthStep.EXISTING_PROFILE -> "Welcome back."
+                            AuthStep.PROFILE_SETUP -> "Set up your profile."
+                        },
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = ChitTextPrimary,
+                    )
+                    Text(
+                        text = when (step) {
+                            AuthStep.WELCOME -> "A simple place for your private chats and communities."
+                            AuthStep.PHONE -> "We’ll send a one-time code to verify your phone number."
+                            AuthStep.OTP -> "Enter the code sent to $e164Phone."
+                            AuthStep.EXISTING_PROFILE -> "Do you want to continue with your profile?"
+                            AuthStep.PROFILE_SETUP -> "Choose the name and username people will see."
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = ChitTextSecondary,
+                    )
+                }
+            }
+
+            AuthGlassPanel(
+                liquidState = liquidState,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+            ) {
+                AnimatedContent(targetState = step, label = "phoneAuthSteps") { currentStep ->
+                    when (currentStep) {
+                        AuthStep.WELCOME -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                Text(
+                                    "Your number is your sign-in.",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = ChitTextPrimary,
+                                )
+                                Text(
+                                    "No password and no separate login or sign-up choice.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = ChitTextSecondary,
+                                )
+                                PrimaryAuthButton(
+                                    label = "Continue with phone number",
+                                    onClick = {
+                                        error = ""
+                                        step = AuthStep.PHONE
+                                    },
+                                )
+                            }
+                        }
+
+                        AuthStep.PHONE -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    COUNTRY_CODES.forEach { code ->
+                                        val selected = countryCode == code
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (selected) ChitTextPrimary else Color.White.copy(alpha = 0.45f))
+                                                .border(
+                                                    1.dp,
+                                                    if (selected) ChitTextPrimary else ChitBorderStrong,
+                                                    RoundedCornerShape(10.dp),
+                                                )
+                                                .clickable { countryCode = code },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                code,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                color = if (selected) Color.White else ChitTextSecondary,
+                                            )
+                                        }
+                                    }
+                                }
+                                OutlinedTextField(
+                                    value = phoneDigits,
+                                    onValueChange = {
+                                        phoneDigits = it.filter(Char::isDigit).take(14)
+                                        error = ""
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("Phone number") },
+                                    placeholder = { Text("98765 43210") },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.Phone, contentDescription = null, tint = ChitAccentText)
+                                    },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Phone,
+                                        imeAction = ImeAction.Done,
+                                    ),
+                                    keyboardActions = KeyboardActions(onDone = { requestOtp() }),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = fieldColors,
+                                )
+                                if (error.isNotBlank()) AuthErrorText(error)
+                                PrimaryAuthButton(
+                                    label = "Send verification code",
+                                    loading = sendingCode,
+                                    onClick = { requestOtp() },
+                                )
+                                TextButton(
+                                    onClick = { step = AuthStep.WELCOME; error = "" },
+                                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                                ) { Text("Back", color = ChitTextSecondary) }
+                            }
+                        }
+
+                        AuthStep.OTP -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                OutlinedTextField(
+                                    value = otp,
+                                    onValueChange = {
+                                        otp = it.filter(Char::isDigit).take(6)
+                                        error = ""
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("6-digit code") },
+                                    placeholder = { Text("123456") },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.Sms, contentDescription = null, tint = ChitAccentText)
+                                    },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Number,
+                                        imeAction = ImeAction.Done,
+                                    ),
+                                    keyboardActions = KeyboardActions(onDone = { verifyOtp() }),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = fieldColors,
+                                )
+                                if (AuthProfileClient.isConfiguredTestNumber(e164Phone)) {
+                                    Text(
+                                        "Test OTP is enabled for this configured number: 123456",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ChitAccentText,
+                                    )
+                                }
+                                if (error.isNotBlank()) AuthErrorText(error)
+                                PrimaryAuthButton(
+                                    label = "Verify and continue",
+                                    loading = verifyingCode,
+                                    onClick = { verifyOtp() },
+                                )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    SectionEyebrow(text = slide.eyebrow)
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .background(ChitBackground)
-                                            .border(1.dp, ChitBorderSubtle, CircleShape),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
+                                    TextButton(onClick = { resetToPhone() }) {
                                         Icon(
-                                            imageVector = slide.icon,
+                                            Icons.AutoMirrored.Rounded.ArrowBack,
                                             contentDescription = null,
-                                            tint = ChitAccentText,
-                                            modifier = Modifier.size(18.dp),
+                                            modifier = Modifier.size(15.dp),
                                         )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Change number")
+                                    }
+                                    TextButton(
+                                        enabled = resendSeconds == 0 && !sendingCode,
+                                        onClick = { requestOtp() },
+                                    ) {
+                                        Text(if (resendSeconds > 0) "Resend in ${resendSeconds}s" else "Resend code")
                                     }
                                 }
-                                Spacer(modifier = Modifier.height(14.dp))
-                                Text(
-                                    text = slide.title,
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    color = ChitTextPrimary,
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = slide.subtitle,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = ChitTextSecondary,
-                                )
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(ChitBackground)
-                                        .border(1.dp, ChitBorderSubtle, RoundedCornerShape(8.dp))
-                                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                                ) {
-                                    Text(
-                                        text = slide.badge,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = ChitAccentText,
-                                    )
-                                }
                             }
                         }
 
-                        // Pager Indicators + Next Control
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                repeat(ONBOARDING_SLIDES.size) { index ->
-                                    val active = pagerState.currentPage == index
-                                    Box(
+                        AuthStep.EXISTING_PROFILE -> {
+                            val session = pendingSession
+                            val profile = profileDraft
+                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                if (profile != null) {
+                                    Row(
                                         modifier = Modifier
-                                            .height(7.dp)
-                                            .width(if (active) 24.dp else 7.dp)
-                                            .clip(CircleShape)
-                                            .background(if (active) ChitTextPrimary else ChitBorderStrong)
-                                            .clickable {
-                                                scope.launch { pagerState.animateScrollToPage(index) }
-                                            },
-                                    )
-                                }
-                            }
-
-                            if (pagerState.currentPage < ONBOARDING_SLIDES.lastIndex) {
-                                TextButton(
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
-                                    },
-                                ) {
-                                    Text(
-                                        text = "Next slide",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = ChitTextPrimary,
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                        contentDescription = null,
-                                        tint = ChitTextPrimary,
-                                        modifier = Modifier.size(15.dp),
-                                    )
-                                }
-                            } else {
-                                Text(
-                                    text = "Step 3 of 3",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = ChitTextSecondary,
-                                )
-                            }
-                        }
-
-                        // Live Mobile OTP Login / Sign Up Card
-                        ChitCard(
-                            containerColor = ChitSurface,
-                            borderColor = ChitBorderStrong,
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Phone,
-                                        contentDescription = null,
-                                        tint = ChitTextPrimary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = if (isSignUpMode) "Sign Up with Mobile OTP" else "Log In with Mobile OTP",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = ChitTextPrimary,
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(ChitAccentMuted)
-                                        .border(1.dp, ChitAccent.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
-                                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                                ) {
-                                    Text(
-                                        text = "OTP AUTH",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 9.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                        ),
-                                        color = ChitAccentText,
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            // Sign Up vs Login segmented switch
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(ChitBackground)
-                                    .border(1.dp, ChitBorderSubtle, RoundedCornerShape(12.dp))
-                                    .padding(4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                listOf(true to "Sign Up", false to "Login").forEach { (signUpFlag, label) ->
-                                    val selected = isSignUpMode == signUpFlag
-                                    Surface(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clickable {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                isSignUpMode = signUpFlag
-                                                authError = ""
-                                                showOfferSwitchToSignUp = false
-                                            },
-                                        shape = RoundedCornerShape(9.dp),
-                                        color = if (selected) ChitAccent else ChitBackground,
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .background(Color.White.copy(alpha = 0.38f))
+                                            .border(1.dp, Color.White.copy(alpha = 0.72f), RoundedCornerShape(18.dp))
+                                            .padding(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Box(
-                                            modifier = Modifier.padding(vertical = 9.dp),
+                                            modifier = Modifier
+                                                .size(46.dp)
+                                                .clip(CircleShape)
+                                                .background(ChitAccentMuted),
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Text(
-                                                text = label,
-                                                style = MaterialTheme.typography.labelMedium.copy(
-                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                ),
-                                                color = if (selected) ChitTextPrimary else ChitTextSecondary,
+                                                profile.fullName.trim().take(1).uppercase().ifBlank { "C" },
+                                                style = MaterialTheme.typography.titleLarge,
+                                                color = ChitTextPrimary,
                                             )
+                                        }
+                                        Column(
+                                            modifier = Modifier.padding(start = 12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                                        ) {
+                                            Text(profile.fullName, style = MaterialTheme.typography.titleMedium, color = ChitTextPrimary)
+                                            Text("@${profile.username}", style = MaterialTheme.typography.labelMedium, color = ChitAccentText)
+                                            Text(profile.phone, style = MaterialTheme.typography.labelSmall, color = ChitTextSecondary)
                                         }
                                     }
                                 }
-                            }
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            // Country code chips
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                COUNTRY_CODES.forEach { code ->
-                                    val selected = countryCode == code
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = if (selected) ChitTextPrimary else ChitBackground,
-                                        border = BorderStroke(1.dp, if (selected) ChitTextPrimary else ChitBorderSubtle),
-                                        modifier = Modifier.clickable {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            countryCode = code
-                                            authError = ""
-                                        },
-                                    ) {
-                                        Text(
-                                            text = code,
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                            color = if (selected) ChitBackground else ChitTextSecondary,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                        )
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            OutlinedTextField(
-                                value = phoneDigits,
-                                onValueChange = { input ->
-                                    phoneDigits = input.filter { it.isDigit() }.take(12)
-                                    authError = ""
-                                    showSmsProviderHelper = false
-                                    showOfferSwitchToSignUp = false
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                label = { Text("Mobile number") },
-                                placeholder = { Text("9876543210") },
-                                leadingIcon = {
-                                    Text(
-                                        text = countryCode,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = ChitTextPrimary,
-                                        modifier = Modifier.padding(start = 12.dp),
-                                    )
-                                },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Phone,
-                                    imeAction = ImeAction.Done,
-                                ),
-                                keyboardActions = KeyboardActions(onDone = { requestOtp() }),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = ChitTextPrimary,
-                                    unfocusedBorderColor = ChitBorderStrong,
-                                    focusedLabelColor = ChitTextPrimary,
-                                    unfocusedLabelColor = ChitTextSecondary,
-                                    focusedTextColor = ChitTextPrimary,
-                                    unfocusedTextColor = ChitTextPrimary,
-                                    cursorColor = ChitTextPrimary,
-                                    focusedContainerColor = ChitBackground,
-                                    unfocusedContainerColor = ChitBackground,
-                                ),
-                            )
-
-                            if (authError.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text(
-                                    text = authError,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-                                    color = ChitDanger,
-                                )
-                            }
-
-                            AnimatedVisibility(visible = showOfferSwitchToSignUp) {
-                                OutlinedButton(
+                                PrimaryAuthButton(
+                                    label = "Continue with this profile",
                                     onClick = {
-                                        isSignUpMode = true
-                                        authError = ""
-                                        showOfferSwitchToSignUp = false
+                                        if (session != null && profile != null) onComplete(session, profile)
                                     },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 8.dp),
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, ChitAccent),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ChitTextPrimary),
-                                ) {
-                                    Text(
-                                        text = "Switch to Sign Up for this number",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    )
-                                }
-                            }
-
-                            AnimatedVisibility(visible = showSmsProviderHelper) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 10.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(ChitBackground)
-                                        .border(1.dp, ChitAccent.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
-                                        .padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Text(
-                                        text = "Instant Test OTP Numbers (OTP: 123456)",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = ChitAccentText,
-                                    )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedButton(
-                                            onClick = {
-                                                countryCode = "+91"
-                                                phoneDigits = "9876543210"
-                                                authError = ""
-                                                showSmsProviderHelper = false
-                                            },
-                                            modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(10.dp),
-                                            border = BorderStroke(1.dp, ChitBorderStrong),
-                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = ChitTextPrimary),
-                                        ) {
-                                            Text(
-                                                text = "+91 98765 43210",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            )
-                                        }
-                                        OutlinedButton(
-                                            onClick = {
-                                                countryCode = "+1"
-                                                phoneDigits = "5555550100"
-                                                authError = ""
-                                                showSmsProviderHelper = false
-                                            },
-                                            modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(10.dp),
-                                            border = BorderStroke(1.dp, ChitBorderStrong),
-                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = ChitTextPrimary),
-                                        ) {
-                                            Text(
-                                                text = "+1 555 555 0100",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            Button(
-                                onClick = { requestOtp() },
-                                enabled = !loadingOtpSend,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = ChitAccent,
-                                    contentColor = ChitTextPrimary,
-                                ),
-                                contentPadding = PaddingValues(vertical = 14.dp),
-                            ) {
-                                if (loadingOtpSend) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        color = ChitTextPrimary,
-                                        strokeWidth = 2.dp,
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "Sending OTP...",
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Sms,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(17.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = if (isSignUpMode) "Send Sign-Up OTP" else "Send Login OTP",
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    )
-                                }
+                                )
+                                TextButton(
+                                    onClick = { resetToPhone() },
+                                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                                ) { Text("Use a different number", color = ChitTextSecondary) }
                             }
                         }
 
-                        // Secondary Entry Actions
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onFinishOnboarding()
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, ChitBorderStrong),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = ChitSurfaceElevated,
-                                    contentColor = ChitTextPrimary,
-                                ),
-                                contentPadding = PaddingValues(vertical = 13.dp),
-                            ) {
-                                Text(
-                                    text = "Browse Chit Chai First",
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 13.5.sp,
-                                    ),
-                                )
-                            }
-
-                            TextButton(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onOpenEmailWaitlist()
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = "Or join the Email Early Access Waitlist",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = ChitAccentText,
-                                )
+                        AuthStep.PROFILE_SETUP -> {
+                            val session = pendingSession
+                            val profile = profileDraft
+                            if (session != null && profile != null) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            Icons.Rounded.CheckCircle,
+                                            contentDescription = null,
+                                            tint = Color(0xFF16834A),
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            "Phone verified · ${AuthProfileClient.formatDisplayPhone(session.phone)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ChitTextSecondary,
+                                        )
+                                    }
+                                    MinimalProfileForm(
+                                        session = session,
+                                        initialProfile = profile,
+                                        submitLabel = "Create profile",
+                                        onSaved = { saved -> onComplete(session, saved) },
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
+
+            Text(
+                "Phone verification keeps your account connected to you.",
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+                style = MaterialTheme.typography.labelSmall,
+                color = ChitTextSecondary.copy(alpha = 0.8f),
+            )
         }
     }
+}
+
+@Composable
+private fun AuthGlassPanel(
+    liquidState: LiquidState,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(30.dp)
+    Column(
+        modifier = modifier
+            .background(Color.White.copy(alpha = 0.26f), shape)
+            .liquid(liquidState) {
+                this.shape = shape
+                frost = 8.dp
+                refraction = 0.34f
+                curve = 0.22f
+                edge = 0.032f
+                dispersion = 0.025f
+                saturation = 1.12f
+                contrast = 1.03f
+                tint = Color.White.copy(alpha = 0.09f)
+            }
+            .border(
+                brush = Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.94f),
+                        Color.White.copy(alpha = 0.26f),
+                        Color.White.copy(alpha = 0.62f),
+                    ),
+                ),
+                width = 1.dp,
+                shape = shape,
+            )
+            .padding(20.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun PrimaryAuthButton(
+    label: String,
+    onClick: () -> Unit,
+    loading: Boolean = false,
+) {
+    Button(
+        onClick = onClick,
+        enabled = !loading,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(15.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = ChitAccent,
+            contentColor = ChitTextPrimary,
+        ),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 15.dp),
+    ) {
+        if (loading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                color = ChitTextPrimary,
+                strokeWidth = 2.dp,
+            )
+            Spacer(modifier = Modifier.width(9.dp))
+            Text("Please wait…", fontWeight = FontWeight.SemiBold)
+        } else {
+            Text(label, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+            Spacer(modifier = Modifier.width(7.dp))
+            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun AuthErrorText(message: String) {
+    Text(message, style = MaterialTheme.typography.bodySmall, color = ChitDanger)
 }
