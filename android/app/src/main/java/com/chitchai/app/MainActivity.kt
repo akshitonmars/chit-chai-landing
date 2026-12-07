@@ -176,6 +176,7 @@ private fun ChitChaiApp() {
                             if (!showProfile) {
                                 var horizontalDistance = 0f
                                 detectHorizontalDragGestures(
+                                    onDragStart = { horizontalDistance = 0f },
                                     onHorizontalDrag = { change, dragAmount ->
                                         change.consume()
                                         horizontalDistance += dragAmount
