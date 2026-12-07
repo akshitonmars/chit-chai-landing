@@ -8,18 +8,16 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,10 +33,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.chitchai.app.data.AuthProfileClient
 import com.chitchai.app.data.AuthResult
@@ -163,28 +161,38 @@ private fun ChitChaiApp() {
                 bottom = navigationInset + 104.dp,
             )
             val liquidState = rememberLiquidState()
+            val swipeThresholdPx = with(LocalDensity.current) { 64.dp.toPx() }
 
             Box(
                 modifier = Modifier.fillMaxSize().background(ChitBackground),
             ) {
                 // The page is the sampling plane. Glass controls are sibling layers
                 // above it, so the shader never samples its own output.
-                Box(modifier = Modifier.fillMaxSize().liquefiable(liquidState)) {
-                    // A restrained warm light field sits under the dock so its
-                    // refractive surface has something visible to bend.
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 2.dp)
-                            .width(300.dp)
-                            .height(128.dp)
-                            .background(
-                                Brush.radialGradient(
-                                    listOf(Color(0x55FFD76A), Color(0x18FFD76A), Color.Transparent),
-                                ),
-                                CircleShape,
-                            ),
-                    )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .liquefiable(liquidState)
+                        .pointerInput(currentTab, showProfile) {
+                            if (!showProfile) {
+                                var horizontalDistance = 0f
+                                detectHorizontalDragGestures(
+                                    onHorizontalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        horizontalDistance += dragAmount
+                                    },
+                                    onDragEnd = {
+                                        if (kotlin.math.abs(horizontalDistance) >= swipeThresholdPx) {
+                                            val direction = if (horizontalDistance < 0f) 1 else -1
+                                            val nextIndex = (currentTab.ordinal + direction)
+                                                .coerceIn(0, AppTab.entries.lastIndex)
+                                            currentTab = AppTab.entries[nextIndex]
+                                        }
+                                    },
+                                    onDragCancel = { horizontalDistance = 0f },
+                                )
+                            }
+                        },
+                ) {
                     Crossfade(targetState = showProfile to currentTab, label = "mainDestination") { destination ->
                         if (destination.first) {
                             ProfileScreen(
@@ -215,8 +223,8 @@ private fun ChitChaiApp() {
                     onOpenProfile = { showProfile = true },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(horizontal = 14.dp)
-                        .padding(bottom = navigationInset + 10.dp),
+                        .padding(horizontal = 18.dp)
+                        .padding(bottom = navigationInset + 12.dp),
                 )
             }
         }
