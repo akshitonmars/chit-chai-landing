@@ -260,7 +260,7 @@ fun OnboardingScreen(
                 is AuthResult.Success -> {
                     busy = false
                     resendSeconds = 30
-                    infoMsg = "Verification email re-sent to $pendingEmail."
+                    infoMsg = "6-digit verification code re-sent to $pendingEmail."
                 }
                 is AuthResult.RateLimited -> {
                     busy = false
@@ -488,7 +488,7 @@ fun OnboardingScreen(
                     emailOtp = ""
                     resendSeconds = 30
                     step = AuthStep.VERIFY_EMAIL_OTP
-                    infoMsg = "Verification email sent to $targetEmail."
+                    infoMsg = "6-digit code sent to $targetEmail."
                 }
                 is AuthResult.RateLimited -> {
                     busy = false
@@ -695,7 +695,7 @@ fun OnboardingScreen(
                                     Icon(Icons.Rounded.MarkEmailRead, contentDescription = null, tint = ChitAccentText, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        "Enter the 6-digit code in your inbox, or tap Confirm email address in Gmail to jump straight back here.",
+                                        "Enter the 6-digit verification code sent via Resend to $pendingEmail.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = ChitTextPrimary,
                                     )
@@ -742,7 +742,7 @@ fun OnboardingScreen(
                                         enabled = resendSeconds == 0 && !busy,
                                         onClick = { resendEmailOtp(createUser = !resettingPasskey) },
                                     ) {
-                                        Text(if (resendSeconds > 0) "Resend in ${resendSeconds}s" else "Resend email")
+                                        Text(if (resendSeconds > 0) "Resend in ${resendSeconds}s" else "Resend code")
                                     }
                                 }
                             }

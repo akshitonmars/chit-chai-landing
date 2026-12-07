@@ -163,19 +163,24 @@ export async function sendEmailVerificationOtp(email, createUser = true) {
     email: cleanEmail,
     options: {
       shouldCreateUser: Boolean(createUser),
-      emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
     },
   });
   if (error) {
     const msg = String(error.message || '');
-    if (error.status === 429 || msg.toLowerCase().includes('rate limit')) {
+    const lower = msg.toLowerCase();
+    if (error.status === 429 || lower.includes('rate limit')) {
       return {
         ok: false,
-        message:
-          'Supabase free-tier email rate limit reached (2 emails/hr on default SMTP). Wait briefly or configure free custom SMTP in Supabase Auth.',
+        message: 'Too many verification codes requested. Wait ~30 seconds and try again.',
       };
     }
-    return { ok: false, message: msg || 'Unable to send verification email.' };
+    if (error.status >= 500 || lower.includes('error sending')) {
+      return {
+        ok: false,
+        message: `Resend could not deliver to ${cleanEmail}. Without a verified custom domain, Resend sandbox (onboarding@resend.dev) only delivers to your own Resend account email.`,
+      };
+    }
+    return { ok: false, message: msg || 'Unable to send verification code.' };
   }
   return { ok: true };
 }

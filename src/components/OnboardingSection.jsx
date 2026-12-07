@@ -186,7 +186,7 @@ export function OnboardingSection({
       return;
     }
     setResendSeconds(30);
-    setInfoMsg(`Verification email re-sent to ${pendingEmail}.`);
+    setInfoMsg(`6-digit verification code re-sent to ${pendingEmail}.`);
   };
 
   const handleVerifyEmailOtp = async (e) => {
@@ -706,10 +706,9 @@ export function OnboardingSection({
                 </div>
 
                 <p className="mt-2.5 text-sm text-[#5A5A60]">
-                  We emailed <span className="font-mono font-semibold text-[#0D0D0D]">{pendingEmail}</span>.
-                  Enter the 6-digit code shown in the email OR click{' '}
-                  <strong className="text-[#0D0D0D]">Confirm email address</strong> inside your inbox
-                  to continue automatically.
+                  We sent a 6-digit verification code via Resend to{' '}
+                  <span className="font-mono font-semibold text-[#0D0D0D]">{pendingEmail}</span>.
+                  Enter the 6-digit code below to continue.
                 </p>
 
                 <form onSubmit={handleVerifyEmailOtp} className="mt-5 space-y-3.5">
@@ -746,7 +745,7 @@ export function OnboardingSection({
                       onClick={handleResendEmailOtp}
                       className="font-semibold text-[#8A6500] disabled:text-[#5A5A60] hover:underline"
                     >
-                      {resendSeconds > 0 ? `Resend in ${resendSeconds}s` : 'Resend Verification Email'}
+                      {resendSeconds > 0 ? `Resend in ${resendSeconds}s` : 'Resend OTP Code'}
                     </button>
                     <button
                       type="button"

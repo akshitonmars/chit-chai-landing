@@ -11,7 +11,6 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 import java.security.MessageDigest
 
 data class UserSession(
@@ -103,8 +102,6 @@ object AuthProfileClient {
     val EMAIL_REGEX = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
     val PIN6_REGEX = Regex("^\\d{6}$")
     val USERNAME_REGEX = Regex("^[a-z0-9_]{3,24}$")
-
-    const val ANDROID_REDIRECT_URI = "chitchai://auth-callback"
 
     val profileInterestOptions = listOf(
         "Tech & Builders",
@@ -205,7 +202,6 @@ object AuthProfileClient {
             return AuthResult.Error("Supabase credentials are not bundled in this build.")
         }
 
-        val encodedRedirect = URLEncoder.encode(ANDROID_REDIRECT_URI, "UTF-8")
         val payload = JSONObject()
             .put("email", email)
             .put("create_user", createUser)
@@ -213,7 +209,7 @@ object AuthProfileClient {
 
         return withContext(Dispatchers.IO) {
             val (code, body) = executeHttp(
-                url = "$baseUrl/auth/v1/otp?redirect_to=$encodedRedirect",
+                url = "$baseUrl/auth/v1/otp",
                 method = "POST",
                 anonKey = anonKey,
                 bearerToken = anonKey,
@@ -223,9 +219,13 @@ object AuthProfileClient {
                 code in 200..299 -> AuthResult.Success(Unit)
                 code == 429 || body.lowercase().contains("rate limit") ->
                     AuthResult.RateLimited(
-                        "Supabase free-tier email limit reached (2 emails/hr on default SMTP). Wait briefly or configure free custom SMTP in Supabase Auth."
+                        "Too many verification codes requested. Wait ~30 seconds and try again."
                     )
-                else -> AuthResult.Error(extractErrorMessage(body, "Failed to send verification email (HTTP $code)."))
+                code >= 500 || body.lowercase().contains("error sending") ->
+                    AuthResult.Error(
+                        "Resend could not deliver to $email. Without a verified custom domain, Resend sandbox (onboarding@resend.dev) only delivers to your own Resend account email."
+                    )
+                else -> AuthResult.Error(extractErrorMessage(body, "Failed to send verification code (HTTP $code)."))
             }
         }
     }
