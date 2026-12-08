@@ -43,26 +43,20 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.AddAPhoto
+import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LocationCity
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -247,6 +241,7 @@ fun ProfileScreen(
                 session = session,
                 profile = hydratedProfile,
                 onUpdateProfileSetting = { transform -> applyProfileMutation(transform) },
+                onEditAnonUsername = { editingAnonModal = true },
                 onProfileUpdated = { updated ->
                     hydratedProfile = updated
                     prefsStore.saveIdentityCache(updated)
@@ -269,16 +264,6 @@ fun ProfileScreen(
                 userId = session.userId,
                 slot = ProfileMediaSlot.PUBLIC_BANNER,
                 remoteUrl = hydratedProfile.bannerUrl,
-            )
-            val anonAvatarBitmap = rememberProfileSlotBitmap(
-                userId = session.userId,
-                slot = ProfileMediaSlot.ANON_AVATAR,
-                remoteUrl = hydratedProfile.anonAvatarUrl,
-            )
-            val anonBannerBitmap = rememberProfileSlotBitmap(
-                userId = session.userId,
-                slot = ProfileMediaSlot.ANON_BANNER,
-                remoteUrl = hydratedProfile.anonBannerUrl,
             )
 
             val joinedStalls = remember(hydratedProfile.joinedStallIds) {
@@ -332,11 +317,9 @@ fun ProfileScreen(
                             },
                             label = "publicVsAnonProfile",
                         ) { isAnon ->
-                            val bannerSlot = if (isAnon) ProfileMediaSlot.ANON_BANNER else ProfileMediaSlot.PUBLIC_BANNER
-                            val avatarSlot = if (isAnon) ProfileMediaSlot.ANON_AVATAR else ProfileMediaSlot.PUBLIC_AVATAR
-                            val bannerBitmap = if (isAnon) anonBannerBitmap else publicBannerBitmap
-                            val avatarBitmap = if (isAnon) anonAvatarBitmap else publicAvatarBitmap
-                            val avatarColorHex = if (isAnon) hydratedProfile.anonAvatarColor else hydratedProfile.avatarColor
+                            val bannerBitmap = if (isAnon) null else publicBannerBitmap
+                            val avatarBitmap = if (isAnon) null else publicAvatarBitmap
+                            val avatarColorHex = if (isAnon) "#0D0D0D" else hydratedProfile.avatarColor
 
                             val activeDisplayName = if (isAnon) {
                                 hydratedProfile.anonAlias.trim().ifBlank {
@@ -363,8 +346,8 @@ fun ProfileScreen(
                                     avatarColorHex = avatarColorHex,
                                     displayName = activeDisplayName,
                                     isAnonymousMode = isAnon,
-                                    onEditBannerClick = { mediaSheetSlot = bannerSlot },
-                                    onEditAvatarClick = { mediaSheetSlot = avatarSlot },
+                                    onEditBannerClick = { if (!isAnon) mediaSheetSlot = ProfileMediaSlot.PUBLIC_BANNER },
+                                    onEditAvatarClick = { if (!isAnon) mediaSheetSlot = ProfileMediaSlot.PUBLIC_AVATAR },
                                     onEditProfileClick = {
                                         if (isAnon) editingAnonModal = true else editingProfileModal = true
                                     },
@@ -541,25 +524,12 @@ fun ProfileScreen(
                                         if (hydratedProfile.interests.isNotEmpty()) {
                                             ProfileInterestsInlineRow(hydratedProfile.interests)
                                         }
-                                    } else {
-                                        val anonBio = hydratedProfile.anonBio.trim()
-                                        Text(
-                                            text = anonBio.ifEmpty { "Tap Edit alias to add a brief anonymous intro for Stalls." },
-                                            style = MaterialTheme.typography.bodyLarge.copy(
-                                                fontSize = 14.5.sp,
-                                                lineHeight = 21.sp,
-                                            ),
-                                            color = if (anonBio.isEmpty()) ChitTextSecondary else ChitTextPrimary,
-                                            modifier = Modifier
-                                                .padding(top = 4.dp)
-                                                .clickable { editingAnonModal = true },
-                                        )
                                     }
                                 }
 
                                 Spacer(modifier = Modifier.height(16.dp))
 
-                                // 4) Body: Clean Open Editorial Flows (No stacked cards!)
+                                // 4) Body: Public Editorial Tabs | Clean Anonymous Preview
                                 if (!isAnon) {
                                     PublicProfileTabSection(
                                         selectedTab = selectedPublicTab,
@@ -568,7 +538,7 @@ fun ProfileScreen(
                                         matrix = matrix,
                                         joinedStalls = joinedStalls,
                                         friends = resolvedFriends,
-                                        onOpenAnonConfig = { showingAnonymous = true },
+                                        onOpenAnonConfig = { showSettingsPage = true },
                                         onToggleLeaveStall = { stallId ->
                                             val updated = hydratedProfile.joinedStallIds.filterNot { it == stallId }
                                             applyProfileMutation { it.copy(joinedStallIds = updated) }
@@ -577,32 +547,11 @@ fun ProfileScreen(
                                         onOpenFriendChat = onOpenFriendChat,
                                     )
                                 } else {
-                                    AnonymousStudioSection(
-                                        profile = hydratedProfile,
-                                        matrix = matrix,
-                                        onToggleAnonymous = { enabled ->
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            applyProfileMutation { curr ->
-                                                val ensuredAlias = curr.anonAlias.ifBlank {
-                                                    ProfileVisibilityResolver.generateDefaultAnonAlias(curr.id)
-                                                }
-                                                curr.copy(anonymousEnabled = enabled, anonAlias = ensuredAlias)
-                                            }
-                                        },
-                                        onSelectFriendVisibility = { revealToFriends ->
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            applyProfileMutation { it.copy(revealPublicToFriendsInStalls = revealToFriends) }
-                                        },
-                                        onShuffleAlias = {
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            applyProfileMutation {
-                                                it.copy(anonAlias = ProfileVisibilityResolver.generateRandomAnonAlias())
-                                            }
-                                        },
-                                        onSelectSwatchColor = { hex ->
-                                            applyProfileMutation { it.copy(anonAvatarColor = hex) }
-                                        },
-                                        onEditAnon = { editingAnonModal = true },
+                                    AnonymousPreviewOnlySection(
+                                        anonymousEnabled = hydratedProfile.anonymousEnabled,
+                                        anonHandle = activeHandle,
+                                        onEditUsername = { editingAnonModal = true },
+                                        onOpenSettings = { showSettingsPage = true },
                                     )
                                 }
                             }
@@ -661,13 +610,8 @@ fun ProfileScreen(
                         )
                     }
 
-                    ChitLiquidProfileActionPill(
-                        liquidState = profileLiquidState,
-                        expanded = showMenuDropdown,
-                        showAnonymousProfile = showingAnonymous,
-                        anonymousActive = hydratedProfile.anonymousEnabled,
-                        menuContentDescription = "Profile options menu",
-                        actions = listOf(
+                    val profileMenuActions = buildList {
+                        add(
                             ChitGlassMenuAction(
                                 label = "Settings & Security",
                                 icon = Icons.Rounded.Tune,
@@ -676,22 +620,30 @@ fun ProfileScreen(
                                     showSettingsPage = true
                                 },
                             ),
+                        )
+                        add(
                             ChitGlassMenuAction(
-                                label = if (showingAnonymous) "Edit anonymous alias" else "Edit profile details",
+                                label = if (showingAnonymous) "Edit anonymous username" else "Edit profile details",
                                 icon = Icons.Rounded.Edit,
                                 onClick = {
                                     showMenuDropdown = false
                                     if (showingAnonymous) editingAnonModal = true else editingProfileModal = true
                                 },
                             ),
-                            ChitGlassMenuAction(
-                                label = if (showingAnonymous) "Edit anonymous photo" else "Update photo & banner",
-                                icon = Icons.Rounded.AddAPhoto,
-                                onClick = {
-                                    showMenuDropdown = false
-                                    mediaSheetSlot = if (showingAnonymous) ProfileMediaSlot.ANON_AVATAR else ProfileMediaSlot.PUBLIC_AVATAR
-                                },
-                            ),
+                        )
+                        if (!showingAnonymous) {
+                            add(
+                                ChitGlassMenuAction(
+                                    label = "Update photo & banner",
+                                    icon = Icons.Rounded.AddAPhoto,
+                                    onClick = {
+                                        showMenuDropdown = false
+                                        mediaSheetSlot = ProfileMediaSlot.PUBLIC_AVATAR
+                                    },
+                                ),
+                            )
+                        }
+                        add(
                             ChitGlassMenuAction(
                                 label = if (showingAnonymous) "View Public profile" else "View Anonymous profile",
                                 icon = if (showingAnonymous) Icons.Rounded.Public else Icons.Rounded.VisibilityOff,
@@ -700,6 +652,8 @@ fun ProfileScreen(
                                     showingAnonymous = !showingAnonymous
                                 },
                             ),
+                        )
+                        add(
                             ChitGlassMenuAction(
                                 label = "Sign out",
                                 icon = Icons.AutoMirrored.Rounded.Logout,
@@ -709,7 +663,16 @@ fun ProfileScreen(
                                     showSignOutDialog = true
                                 },
                             ),
-                        ),
+                        )
+                    }
+
+                    ChitLiquidProfileActionPill(
+                        liquidState = profileLiquidState,
+                        expanded = showMenuDropdown,
+                        showAnonymousProfile = showingAnonymous,
+                        anonymousActive = hydratedProfile.anonymousEnabled,
+                        menuContentDescription = "Profile options menu",
+                        actions = profileMenuActions,
                         onSelectMode = { anonSelected ->
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             showingAnonymous = anonSelected
@@ -835,15 +798,15 @@ private fun RedditHeroBannerAndAvatar(
             .fillMaxWidth()
             .height(bannerHeight + avatarBelowBanner),
     ) {
-        // Edge-to-edge Reddit-style Banner occupying the upper portion
+        // Edge-to-edge Reddit-style Banner (customizable only in Public Profile)
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .height(bannerHeight)
-                .clickable(onClick = onEditBannerClick),
+                .then(if (!isAnonymousMode) Modifier.clickable(onClick = onEditBannerClick) else Modifier),
         ) {
-            if (bannerBitmap != null) {
+            if (!isAnonymousMode && bannerBitmap != null) {
                 val img = remember(bannerBitmap) { bannerBitmap.asImageBitmap() }
                 Image(
                     bitmap = img,
@@ -863,7 +826,7 @@ private fun RedditHeroBannerAndAvatar(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                Color.Black.copy(alpha = if (bannerBitmap != null) 0.28f else 0.08f),
+                                Color.Black.copy(alpha = if (!isAnonymousMode && bannerBitmap != null) 0.28f else 0.08f),
                                 Color.Transparent,
                             ),
                         ),
@@ -887,38 +850,40 @@ private fun RedditHeroBannerAndAvatar(
                     ),
             )
 
-            // Floating Liquid Glass Banner Edit Pill
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = 14.dp)
-                    .chitFrostedGlass(
-                        shape = CircleShape,
-                        highlighted = false,
-                        elevation = 4.dp,
-                    )
-                    .clip(CircleShape)
-                    .clickable(onClick = onEditBannerClick)
-                    .padding(horizontal = 11.dp, vertical = 6.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+            // Floating Liquid Glass Banner Edit Pill (Public Profile only)
+            if (!isAnonymousMode) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = 14.dp)
+                        .chitFrostedGlass(
+                            shape = CircleShape,
+                            highlighted = false,
+                            elevation = 4.dp,
+                        )
+                        .clip(CircleShape)
+                        .clickable(onClick = onEditBannerClick)
+                        .padding(horizontal = 11.dp, vertical = 6.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.CameraAlt,
-                        contentDescription = "Change banner",
-                        tint = ChitTextPrimary,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = if (bannerBitmap != null) "Banner" else "Add banner",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = ChitTextPrimary,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CameraAlt,
+                            contentDescription = "Change banner",
+                            tint = ChitTextPrimary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = if (bannerBitmap != null) "Banner" else "Add banner",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = ChitTextPrimary,
+                        )
+                    }
                 }
             }
         }
@@ -943,24 +908,24 @@ private fun RedditHeroBannerAndAvatar(
                     .border(4.dp, surfaceColor, CircleShape)
                     .padding(4.dp)
                     .clip(CircleShape)
-                    .background(avatarColor)
-                    .clickable(onClick = onEditAvatarClick),
+                    .background(if (isAnonymousMode) Color(0xFF0D0D0D) else avatarColor)
+                    .then(if (!isAnonymousMode) Modifier.clickable(onClick = onEditAvatarClick) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
-                if (avatarBitmap != null) {
+                if (isAnonymousMode) {
+                    Icon(
+                        imageVector = Icons.Rounded.VisibilityOff,
+                        contentDescription = "Anonymous Avatar",
+                        tint = Color.White,
+                        modifier = Modifier.size(34.dp),
+                    )
+                } else if (avatarBitmap != null) {
                     val img = remember(avatarBitmap) { avatarBitmap.asImageBitmap() }
                     Image(
                         bitmap = img,
                         contentDescription = displayName,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
-                    )
-                } else if (isAnonymousMode) {
-                    Icon(
-                        imageVector = Icons.Rounded.VisibilityOff,
-                        contentDescription = "Anonymous Avatar",
-                        tint = avatarFg,
-                        modifier = Modifier.size(34.dp),
                     )
                 } else {
                     val initials = displayName.trim()
@@ -982,28 +947,30 @@ private fun RedditHeroBannerAndAvatar(
                 }
             }
 
-            // Floating camera edit badge on avatar
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .offset(x = (-2).dp, y = (-2).dp)
-                    .size(28.dp)
-                    .chitFrostedGlass(
-                        shape = CircleShape,
-                        accentFill = true,
-                        elevation = 4.dp,
+            // Floating camera edit badge on avatar (Public Profile only)
+            if (!isAnonymousMode) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .offset(x = (-2).dp, y = (-2).dp)
+                        .size(28.dp)
+                        .chitFrostedGlass(
+                            shape = CircleShape,
+                            accentFill = true,
+                            elevation = 4.dp,
+                        )
+                        .border(2.dp, surfaceColor, CircleShape)
+                        .clip(CircleShape)
+                        .clickable(onClick = onEditAvatarClick),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AddAPhoto,
+                        contentDescription = "Edit photo",
+                        tint = ChitTextPrimary,
+                        modifier = Modifier.size(14.dp),
                     )
-                    .border(2.dp, surfaceColor, CircleShape)
-                    .clip(CircleShape)
-                    .clickable(onClick = onEditAvatarClick),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.AddAPhoto,
-                    contentDescription = "Edit photo",
-                    tint = ChitTextPrimary,
-                    modifier = Modifier.size(14.dp),
-                )
+                }
             }
         }
 
@@ -1037,7 +1004,7 @@ private fun RedditHeroBannerAndAvatar(
                         modifier = Modifier.size(15.dp),
                     )
                     Text(
-                        text = if (isAnonymousMode) "Edit alias" else "Edit profile",
+                        text = if (isAnonymousMode) "Edit username" else "Edit profile",
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -1471,330 +1438,30 @@ private fun PublicProfileTabSection(
 }
 
 @Composable
-private fun AnonymousStudioSection(
-    profile: UserProfile,
-    matrix: StallAudienceMatrix,
-    onToggleAnonymous: (Boolean) -> Unit,
-    onSelectFriendVisibility: (Boolean) -> Unit,
-    onShuffleAlias: () -> Unit,
-    onSelectSwatchColor: (String) -> Unit,
-    onEditAnon: () -> Unit,
+private fun AnonymousPreviewOnlySection(
+    anonymousEnabled: Boolean,
+    anonHandle: String,
+    onEditUsername: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         HorizontalDivider(color = ChitBorderSubtle, thickness = 0.8.dp)
-
-        // Master Switch: Enable Anonymous Profile in Stalls
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(if (profile.anonymousEnabled) Color(0xFF141311) else Color(0x160D0D0D)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.VisibilityOff,
-                    contentDescription = null,
-                    tint = if (profile.anonymousEnabled) ChitAccent else ChitTextSecondary,
-                    modifier = Modifier.size(19.dp),
-                )
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "Use Anonymous Profile in Stalls",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = ChitTextPrimary,
-                )
-                Text(
-                    text = if (profile.anonymousEnabled) {
-                        "Public profile remains visible in all 1-on-1 Chats; Stalls & Sub-Stalls use your rules below."
-                    } else {
-                        "Turn on to participate anonymously across Stalls & Sub-Stalls."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ChitTextSecondary,
-                )
-            }
-            Switch(
-                checked = profile.anonymousEnabled,
-                onCheckedChange = onToggleAnonymous,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = ChitTextPrimary,
-                    checkedTrackColor = ChitAccent,
-                ),
-            )
-        }
-
-        HorizontalDivider(color = ChitBorderSubtle, thickness = 0.8.dp)
-
-        // 1-on-1 Friends Stall Visibility Rule (Key User Requirement)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = "WHO SEES YOUR PUBLIC PROFILE IN STALLS?",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.9.sp,
-                ),
-                color = ChitAccentText,
-            )
-
-            VisibilityRuleChoiceRow(
-                selected = profile.revealPublicToFriendsInStalls,
-                enabled = profile.anonymousEnabled,
-                title = "Show Public Profile to 1-on-1 Friends",
-                description = "People you chat 1-on-1 with also see your Public profile inside Stalls & Sub-Stalls. Everyone else sees your Anonymous persona.",
-                icon = Icons.Rounded.Group,
-                onClick = { onSelectFriendVisibility(true) },
-            )
-
-            VisibilityRuleChoiceRow(
-                selected = !profile.revealPublicToFriendsInStalls,
-                enabled = profile.anonymousEnabled,
-                title = "Anonymous Even to 1-on-1 Friends",
-                description = "Full Stealth: even your 1-on-1 friends see this Anonymous profile in Stalls and won't know it's you. (1-on-1 Chats remain Public.)",
-                icon = Icons.Rounded.Lock,
-                onClick = { onSelectFriendVisibility(false) },
-            )
-        }
-
-        HorizontalDivider(color = ChitBorderSubtle, thickness = 0.8.dp)
-
-        // Alias & Swatch customization row
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "ANONYMOUS PERSONA",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.9.sp,
-                    ),
-                    color = ChitAccentText,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .chitFrostedGlass(shape = CircleShape, elevation = 2.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onShuffleAlias)
-                            .padding(horizontal = 11.dp, vertical = 6.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Casino,
-                                contentDescription = null,
-                                tint = ChitAccentText,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Text(
-                                text = "New alias",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = ChitTextPrimary,
-                            )
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .chitFrostedGlass(shape = CircleShape, accentFill = true, elevation = 3.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onEditAnon)
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Text(
-                            text = "Customize",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = ChitTextPrimary,
-                        )
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AuthProfileClient.avatarSwatchHexes.forEach { hex ->
-                    val swatchColor = parseAvatarHexColor(hex)
-                    val active = profile.anonAvatarColor.equals(hex, ignoreCase = true)
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(swatchColor)
-                            .border(
-                                width = if (active) 2.5.dp else 1.dp,
-                                color = if (active) ChitTextPrimary else Color.White,
-                                shape = CircleShape,
-                            )
-                            .clickable { onSelectSwatchColor(hex) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (active) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = contrastingAvatarForeground(swatchColor),
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        HorizontalDivider(color = ChitBorderSubtle, thickness = 0.8.dp)
-
-        // Live Audience Matrix Verifier
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = "WHO SEES WHAT",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.9.sp,
-                ),
-                color = ChitAccentText,
-            )
-            AudienceBreakdownLine("1-on-1 Direct Chats", matrix.directChatsLabel)
-            AudienceBreakdownLine("Friends (from 1-on-1s) in Stalls", matrix.friendsInStallsLabel)
-            AudienceBreakdownLine("Everyone else in Stalls / Sub-Stalls", matrix.strangersInStallsLabel)
-        }
-    }
-}
-
-@Composable
-private fun VisibilityRuleChoiceRow(
-    selected: Boolean,
-    enabled: Boolean,
-    title: String,
-    description: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-) {
-    val rowBg = if (selected && enabled) {
-        Color.White.copy(alpha = 0.84f)
-    } else {
-        Color.White.copy(alpha = 0.44f)
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(rowBg)
-            .border(
-                width = if (selected) 1.3.dp else 0.8.dp,
-                color = if (selected && enabled) ChitAccent else ChitBorderSubtle,
-                shape = RoundedCornerShape(16.dp),
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(if (selected && enabled) ChitAccent.copy(alpha = 0.28f) else Color(0x140D0D0D)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (selected) ChitTextPrimary else ChitTextSecondary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 14.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                ),
-                color = if (enabled) ChitTextPrimary else ChitTextSecondary,
-            )
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = ChitTextSecondary,
-            )
-        }
-        Box(
-            modifier = Modifier
-                .size(20.dp)
-                .clip(CircleShape)
-                .border(
-                    width = 1.6.dp,
-                    color = if (selected) ChitAccentText else ChitBorderSubtle,
-                    shape = CircleShape,
-                )
-                .background(if (selected) ChitAccent else Color.Transparent),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (selected) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = null,
-                    tint = ChitTextPrimary,
-                    modifier = Modifier.size(13.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AudienceBreakdownLine(
-    viewerGroup: String,
-    seenProfile: String,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = viewerGroup,
-            style = MaterialTheme.typography.bodyMedium,
-            color = ChitTextSecondary,
-            modifier = Modifier.weight(1f),
+        OpenFlatRow(
+            icon = Icons.Rounded.AlternateEmail,
+            title = "Username only",
+            subtitle = "In Anonymous mode you can change only your username ($anonHandle). Photos, colors, and banners stay fixed.",
+            onClick = onEditUsername,
+            showChevron = true,
         )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = seenProfile,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = ChitTextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = ChitBorderSubtle, thickness = 0.8.dp)
+        OpenFlatRow(
+            icon = Icons.Rounded.Tune,
+            title = if (anonymousEnabled) "Anonymous settings & Stall visibility" else "Turn on & configure in Settings",
+            subtitle = "Toggle Anonymous mode and choose whether 1-on-1 friends see your Public or Anonymous profile in Stalls.",
+            onClick = onOpenSettings,
+            showChevron = true,
         )
+        HorizontalDivider(color = ChitBorderSubtle, thickness = 0.8.dp)
     }
 }
 

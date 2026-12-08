@@ -131,11 +131,11 @@ object ProfileVisibilityResolver {
             isAnonymous = true,
             displayName = resolvedAlias,
             handle = sanitizedAnonHandle(resolvedAlias, target.id),
-            bio = target.anonBio.trim(),
+            bio = "",
             city = "",
-            avatarColor = target.anonAvatarColor.ifBlank { "#0D0D0D" },
-            avatarUrl = target.anonAvatarUrl,
-            bannerUrl = target.anonBannerUrl,
+            avatarColor = "#0D0D0D",
+            avatarUrl = "",
+            bannerUrl = "",
             audienceRuleLabel = if (target.revealPublicToFriendsInStalls) {
                 "Anonymous in Stalls"
             } else {

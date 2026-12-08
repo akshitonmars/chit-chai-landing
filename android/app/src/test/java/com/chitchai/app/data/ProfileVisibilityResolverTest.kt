@@ -80,7 +80,8 @@ class ProfileVisibilityResolverTest {
         assertEquals("MidnightKulhad", seenByStranger.displayName)
         assertEquals("@midnightkulhad", seenByStranger.handle)
         assertEquals("", seenByStranger.city)
-        assertEquals("https://cdn.example.com/anon_avatar.jpg", seenByStranger.avatarUrl)
+        assertEquals("", seenByStranger.avatarUrl)
+        assertEquals("#0D0D0D", seenByStranger.avatarColor)
         assertFalse(seenByStranger.handle.contains("akshit"))
     }
 
@@ -98,7 +99,7 @@ class ProfileVisibilityResolverTest {
         assertEquals("MidnightKulhad", seenByFriendInStall.displayName)
         assertEquals("@midnightkulhad", seenByFriendInStall.handle)
         assertEquals("", seenByFriendInStall.city)
-        assertEquals("https://cdn.example.com/anon_banner.jpg", seenByFriendInStall.bannerUrl)
+        assertEquals("", seenByFriendInStall.bannerUrl)
     }
 
     @Test

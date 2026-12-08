@@ -116,7 +116,7 @@ internal fun ChitChaiBottomBar(
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
-                .height(64.dp)
+                .height(60.dp)
                 .shadow(
                     elevation = 14.dp,
                     shape = CircleShape,
@@ -150,7 +150,7 @@ internal fun ChitChaiBottomBar(
         ) {
             val innerPad = 5.dp
             val slotWidth = (maxWidth - innerPad * 2) / AppTab.entries.size
-            val lensHeight = 64.dp - innerPad * 2
+            val lensHeight = 60.dp - innerPad * 2
             val slotWidthPx = with(density) { slotWidth.toPx() }
 
             // Sliding Liquid Glass Lens refracting everything behind the bar,
@@ -236,7 +236,7 @@ internal fun ChitChaiBottomBar(
                                 imageVector = tab.icon,
                                 contentDescription = tab.label,
                                 tint = if (selected) ChitAccentText else ChitTextSecondary,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(19.dp),
                             )
                             if (tab == AppTab.CHAT && unreadChatCount > 0) {
                                 Box(
@@ -288,9 +288,9 @@ internal fun ChitChaiBottomBar(
 
         Box(
             modifier = Modifier
-                .size(56.dp)
+                .size(44.dp)
                 .shadow(
-                    elevation = if (profileIsOpen) 15.dp else 11.dp,
+                    elevation = if (profileIsOpen) 13.dp else 9.dp,
                     shape = CircleShape,
                     clip = false,
                     ambientColor = Color.Black.copy(alpha = 0.10f),
@@ -323,7 +323,7 @@ internal fun ChitChaiBottomBar(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(3.dp)
+                        .padding(2.5.dp)
                         .clip(CircleShape)
                         .border(0.8.dp, Color.White.copy(alpha = 0.85f), CircleShape),
                 )
@@ -332,7 +332,7 @@ internal fun ChitChaiBottomBar(
                     imageVector = Icons.Rounded.Person,
                     contentDescription = "Profile",
                     tint = if (profileIsOpen) ChitAccentText else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(23.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }

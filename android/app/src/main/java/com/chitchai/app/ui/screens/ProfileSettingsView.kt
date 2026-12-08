@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,8 +27,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AlternateEmail
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.OpenInBrowser
@@ -66,6 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
@@ -73,6 +78,7 @@ import com.chitchai.app.data.AuthProfileClient
 import com.chitchai.app.data.AuthResult
 import com.chitchai.app.data.BiometricCapability
 import com.chitchai.app.data.BiometricPasskeyManager
+import com.chitchai.app.data.ProfileVisibilityResolver
 import com.chitchai.app.data.UserProfile
 import com.chitchai.app.data.UserSession
 import com.chitchai.app.ui.components.openChitChaiWebsite
@@ -104,6 +110,7 @@ fun ProfileSettingsView(
     session: UserSession,
     profile: UserProfile,
     onUpdateProfileSetting: ((UserProfile) -> UserProfile) -> Unit,
+    onEditAnonUsername: () -> Unit,
     onProfileUpdated: (UserProfile) -> Unit,
     onRequestSignOut: () -> Unit,
     onBack: () -> Unit,
@@ -163,7 +170,7 @@ fun ProfileSettingsView(
                         bottom = contentPadding.calculateBottomPadding() + 18.dp,
                     ),
             ) {
-                SettingsSectionLabel("PRIVACY & STALL IDENTITY")
+                SettingsSectionLabel("ANONYMOUS MODE & STALL PRIVACY")
 
                 HorizontalDivider(color = ChitBorderSubtle, thickness = 0.8.dp)
                 Row(
@@ -180,15 +187,15 @@ fun ProfileSettingsView(
                     )
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "Anonymous Profile in Stalls",
+                            text = "Use Anonymous Profile in Stalls",
                             style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.5.sp),
                             color = ChitTextPrimary,
                         )
                         Text(
                             text = if (profile.anonymousEnabled) {
-                                "Active · Public profile always shown in 1-on-1 chats"
+                                "Active · 1-on-1 Chats still show Public profile"
                             } else {
-                                "Off · Your Public profile appears everywhere"
+                                "Off · Your Public profile is visible everywhere"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = ChitTextSecondary,
@@ -197,7 +204,12 @@ fun ProfileSettingsView(
                     Switch(
                         checked = profile.anonymousEnabled,
                         onCheckedChange = { enabled ->
-                            onUpdateProfileSetting { it.copy(anonymousEnabled = enabled) }
+                            onUpdateProfileSetting { curr ->
+                                val ensuredAlias = curr.anonAlias.ifBlank {
+                                    ProfileVisibilityResolver.generateDefaultAnonAlias(curr.id)
+                                }
+                                curr.copy(anonymousEnabled = enabled, anonAlias = ensuredAlias)
+                            }
                         },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = ChitTextPrimary,
@@ -206,47 +218,77 @@ fun ProfileSettingsView(
                     )
                 }
 
+                HorizontalDivider(color = ChitBorderSubtle, thickness = 0.8.dp)
+                val currentAnonHandle = ProfileVisibilityResolver.sanitizedAnonHandle(
+                    profile.anonAlias.ifBlank { ProfileVisibilityResolver.generateDefaultAnonAlias(profile.id) },
+                    profile.id,
+                )
+                SettingsActionRow(
+                    icon = Icons.Rounded.AlternateEmail,
+                    title = "Anonymous username",
+                    subtitle = "$currentAnonHandle · Fixed dark badge (only username can change)",
+                    onClick = onEditAnonUsername,
+                )
+
                 AnimatedVisibility(visible = profile.anonymousEnabled) {
-                    Column {
+                    val matrix = remember(profile) { ProfileVisibilityResolver.audienceMatrix(profile) }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color.White.copy(alpha = 0.50f)),
+                    ) {
                         HorizontalDivider(color = ChitBorderSubtle, thickness = 0.8.dp)
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color.White.copy(alpha = 0.56f))
                                 .padding(horizontal = 20.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            SettingsIconBadge(
-                                icon = Icons.Rounded.Lock,
-                                tint = ChitAccentText,
-                            )
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "Show Public to 1-on-1 Friends in Stalls",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.5.sp),
-                                    color = ChitTextPrimary,
-                                )
-                                Text(
-                                    text = if (profile.revealPublicToFriendsInStalls) {
-                                        "On · Friends from 1-on-1 chats recognize your Public profile in Stalls; strangers see Anonymous"
-                                    } else {
-                                        "Off · Even 1-on-1 friends see your Anonymous profile in Stalls and can't tell it's you"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = ChitTextSecondary,
-                                )
-                            }
-                            Switch(
-                                checked = profile.revealPublicToFriendsInStalls,
-                                onCheckedChange = { reveal ->
-                                    onUpdateProfileSetting { it.copy(revealPublicToFriendsInStalls = reveal) }
-                                },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = ChitTextPrimary,
-                                    checkedTrackColor = ChitAccent,
+                            Text(
+                                text = "WHO SEES YOUR PUBLIC PROFILE IN STALLS?",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.9.sp,
                                 ),
+                                color = ChitAccentText,
                             )
+
+                            SettingsVisibilityRuleOption(
+                                selected = profile.revealPublicToFriendsInStalls,
+                                title = "Show Public Profile to 1-on-1 Friends",
+                                description = "People you chat 1-on-1 with see your Public profile inside Stalls & Sub-Stalls; strangers see Anonymous.",
+                                icon = Icons.Rounded.Group,
+                                onClick = {
+                                    onUpdateProfileSetting { it.copy(revealPublicToFriendsInStalls = true) }
+                                },
+                            )
+
+                            SettingsVisibilityRuleOption(
+                                selected = !profile.revealPublicToFriendsInStalls,
+                                title = "Anonymous Even to 1-on-1 Friends",
+                                description = "Stealth mode: even your 1-on-1 friends see your Anonymous username in Stalls and won't know it's you. (1-on-1 Chats remain Public.)",
+                                icon = Icons.Rounded.Lock,
+                                onClick = {
+                                    onUpdateProfileSetting { it.copy(revealPublicToFriendsInStalls = false) }
+                                },
+                            )
+
+                            HorizontalDivider(
+                                modifier = Modifier.padding(top = 4.dp),
+                                color = ChitBorderSubtle,
+                                thickness = 0.8.dp,
+                            )
+                            Text(
+                                text = "WHO SEES WHAT",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.9.sp,
+                                ),
+                                color = ChitAccentText,
+                            )
+                            SettingsAudienceLine("1-on-1 Direct Chats", matrix.directChatsLabel)
+                            SettingsAudienceLine("Friends (from 1-on-1s) in Stalls", matrix.friendsInStallsLabel)
+                            SettingsAudienceLine("Everyone else in Stalls / Sub-Stalls", matrix.strangersInStallsLabel)
                         }
                     }
                 }
@@ -744,6 +786,109 @@ private fun SettingsActionRow(
             contentDescription = null,
             tint = ChitTextSecondary,
             modifier = Modifier.size(19.dp),
+        )
+    }
+}
+
+@Composable
+private fun SettingsVisibilityRuleOption(
+    selected: Boolean,
+    title: String,
+    description: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) Color.White.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.45f))
+            .border(
+                width = if (selected) 1.3.dp else 0.8.dp,
+                color = if (selected) ChitAccent else ChitBorderSubtle,
+                shape = RoundedCornerShape(16.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(if (selected) ChitAccent.copy(alpha = 0.28f) else Color(0x140D0D0D)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) ChitTextPrimary else ChitTextSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 14.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                ),
+                color = ChitTextPrimary,
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = ChitTextSecondary,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .clip(CircleShape)
+                .border(
+                    width = 1.6.dp,
+                    color = if (selected) ChitAccentText else ChitBorderSubtle,
+                    shape = CircleShape,
+                )
+                .background(if (selected) ChitAccent else Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = ChitTextPrimary,
+                    modifier = Modifier.size(13.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsAudienceLine(
+    viewerGroup: String,
+    seenProfile: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = viewerGroup,
+            style = MaterialTheme.typography.bodySmall,
+            color = ChitTextSecondary,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = seenProfile,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = ChitTextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

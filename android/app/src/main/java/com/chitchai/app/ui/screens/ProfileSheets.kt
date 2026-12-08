@@ -95,10 +95,10 @@ internal fun ProfileMediaPickerSheet(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         val label = when (slot) {
-            ProfileMediaSlot.PUBLIC_AVATAR -> "Public Profile Photo"
-            ProfileMediaSlot.PUBLIC_BANNER -> "Public Profile Banner"
-            ProfileMediaSlot.ANON_AVATAR -> "Anonymous Avatar Photo"
-            ProfileMediaSlot.ANON_BANNER -> "Anonymous Profile Banner"
+            ProfileMediaSlot.PUBLIC_BANNER,
+            ProfileMediaSlot.ANON_BANNER -> "Public Profile Banner"
+            ProfileMediaSlot.PUBLIC_AVATAR,
+            ProfileMediaSlot.ANON_AVATAR -> "Public Profile Photo"
         }
 
         Column(
@@ -116,9 +116,9 @@ internal fun ProfileMediaPickerSheet(
             )
             Text(
                 text = if (slot.isBanner) {
-                    "Wide edge-to-edge header shown behind your profile identity."
+                    "Wide edge-to-edge header shown behind your Public profile."
                 } else {
-                    "Shown on your profile" + if (slot == ProfileMediaSlot.PUBLIC_AVATAR) " and inside the bottom navigation bar." else " when posting anonymously in Stalls."
+                    "Shown on your Public profile and inside the bottom navigation bar."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = ChitTextSecondary,
@@ -258,7 +258,6 @@ internal fun ProfileEditModalSheet(
             },
         )
     }
-    var anonBio by rememberSaveable(initialProfile.id, editingAnonymous) { mutableStateOf(initialProfile.anonBio) }
 
     var handleHint by rememberSaveable { mutableStateOf("") }
     var handleOk by rememberSaveable { mutableStateOf<Boolean?>(null) }
@@ -295,13 +294,13 @@ internal fun ProfileEditModalSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = if (editingAnonymous) "Edit Anonymous Persona" else "Edit Public Profile",
+                text = if (editingAnonymous) "Edit Anonymous Username" else "Edit Public Profile",
                 style = MaterialTheme.typography.headlineMedium.copy(fontSize = 22.sp),
                 color = ChitTextPrimary,
             )
             Text(
                 text = if (editingAnonymous) {
-                    "Visible in Stalls & Sub-Stalls whenever Anonymous Mode is active."
+                    "You can only customize your anonymous username. Photos, colors, and banners remain fixed in Anonymous mode."
                 } else {
                     "Visible in 1-on-1 chats, friends, and public Stalls."
                 },
@@ -313,15 +312,16 @@ internal fun ProfileEditModalSheet(
                 OutlinedTextField(
                     value = anonAlias,
                     onValueChange = {
-                        anonAlias = it.filter { ch -> ch.isLetterOrDigit() || ch == '_' || ch == ' ' }.take(28)
+                        anonAlias = it.lowercase().filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(24)
                         error = ""
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Anonymous alias") },
-                    placeholder = { Text("e.g. VelvetKulhad") },
+                    label = { Text("Anonymous username") },
+                    placeholder = { Text("e.g. velvet_kulhad") },
+                    prefix = { Text("@", color = ChitAccentText) },
                     trailingIcon = {
                         TextButton(onClick = {
-                            anonAlias = ProfileVisibilityResolver.generateRandomAnonAlias()
+                            anonAlias = ProfileVisibilityResolver.generateRandomAnonAlias().lowercase()
                         }) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -329,7 +329,7 @@ internal fun ProfileEditModalSheet(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Casino,
-                                    contentDescription = "Generate alias",
+                                    contentDescription = "Generate username",
                                     tint = ChitAccentText,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -338,18 +338,6 @@ internal fun ProfileEditModalSheet(
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = fieldColors,
-                )
-
-                OutlinedTextField(
-                    value = anonBio,
-                    onValueChange = { anonBio = it.take(140) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Anonymous intro (${anonBio.length}/140)") },
-                    placeholder = { Text("Optional bio shown only with your anonymous persona") },
-                    minLines = 2,
-                    maxLines = 3,
                     shape = RoundedCornerShape(16.dp),
                     colors = fieldColors,
                 )
@@ -499,12 +487,11 @@ internal fun ProfileEditModalSheet(
                     val draft = if (editingAnonymous) {
                         val cleanAlias = anonAlias.trim()
                         if (cleanAlias.length < 3) {
-                            error = "Choose an anonymous alias with at least 3 characters."
+                            error = "Choose an anonymous username with at least 3 characters."
                             return@Button
                         }
                         initialProfile.copy(
                             anonAlias = cleanAlias,
-                            anonBio = anonBio.trim(),
                         )
                     } else {
                         val cleanName = displayName.trim()
