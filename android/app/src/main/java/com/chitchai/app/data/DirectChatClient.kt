@@ -213,10 +213,100 @@ object DirectChatClient {
         return null
     }
 
+    suspend fun fetchUserFullProfile(
+        session: UserSession,
+        targetUserId: String,
+        fallbackSummary: ChatUserSummary? = null,
+    ): ChatResult<ChatUserSummary> {
+        val cleanId = targetUserId.trim()
+        if (cleanId.isEmpty()) {
+            return fallbackSummary?.let { ChatResult.Success(it) }
+                ?: ChatResult.Error("Missing user profile id.")
+        }
+
+        val payload = JSONObject().put("target_user_id", cleanId).toString()
+        when (val rpcRes = executeRequest(session, "/rest/v1/rpc/get_user_full_profile", "POST", payload)) {
+            is ChatResult.Success -> {
+                val trimmed = rpcRes.data.trim()
+                val obj = when {
+                    trimmed.startsWith("[") -> runCatching { JSONArray(trimmed).optJSONObject(0) }.getOrNull()
+                    trimmed.startsWith("{") -> runCatching { JSONObject(trimmed) }.getOrNull()
+                    else -> null
+                }
+                parseUserSummary(obj)?.let { parsed ->
+                    return ChatResult.Success(mergeProfileWithFallback(parsed, fallbackSummary))
+                }
+            }
+            is ChatResult.Unauthorized -> return rpcRes
+            else -> Unit
+        }
+
+        // Fallback if the 20261208 migration RPC has not been applied yet:
+        // try direct table read (permitted columns) or search_chat_users, merged with fallback.
+        val encodedId = encodeQueryValue(cleanId)
+        val tableRes = executeRequest(
+            session = session,
+            path = "/rest/v1/profiles?id=eq.$encodedId&select=id,username,full_name,avatar_color,bio,city,interests&limit=1",
+            method = "GET",
+            body = null,
+        )
+        if (tableRes is ChatResult.Success) {
+            val obj = runCatching { JSONArray(tableRes.data).optJSONObject(0) }.getOrNull()
+            parseUserSummary(obj)?.let { parsed ->
+                return ChatResult.Success(mergeProfileWithFallback(parsed, fallbackSummary))
+            }
+        }
+
+        val queryHint = fallbackSummary?.username.orEmpty()
+        when (val searchRes = searchUsers(session, queryHint, limit = 25)) {
+            is ChatResult.Success -> {
+                searchRes.data.firstOrNull { it.id == cleanId }?.let { matched ->
+                    return ChatResult.Success(mergeProfileWithFallback(matched, fallbackSummary))
+                }
+            }
+            else -> Unit
+        }
+
+        return fallbackSummary?.let { ChatResult.Success(it) }
+            ?: ChatResult.Error("Could not load full profile right now.")
+    }
+
+    private fun mergeProfileWithFallback(
+        primary: ChatUserSummary,
+        fallback: ChatUserSummary?,
+    ): ChatUserSummary {
+        if (fallback == null) return primary
+        return primary.copy(
+            username = primary.username.ifBlank { fallback.username },
+            fullName = primary.fullName.ifBlank { fallback.fullName },
+            avatarColor = primary.avatarColor.ifBlank { fallback.avatarColor },
+            avatarUrl = primary.avatarUrl.ifBlank { fallback.avatarUrl },
+            bannerUrl = primary.bannerUrl.ifBlank { fallback.bannerUrl },
+            bio = primary.bio.ifBlank { fallback.bio },
+            city = primary.city.ifBlank { fallback.city },
+            interests = primary.interests.ifEmpty { fallback.interests },
+            joinedStallIds = primary.joinedStallIds.ifEmpty { fallback.joinedStallIds },
+            friendsCount = maxOf(primary.friendsCount, fallback.friendsCount),
+            joinedStallsCount = maxOf(primary.joinedStallsCount, fallback.joinedStallsCount),
+            isDirectFriend = primary.isDirectFriend || fallback.isDirectFriend,
+        )
+    }
+
+    private fun parseStringList(arr: JSONArray?): List<String> = buildList {
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val item = arr.optString(i).trim()
+                if (item.isNotEmpty()) add(item)
+            }
+        }
+    }
+
     fun parseUserSummary(obj: JSONObject?): ChatUserSummary? {
         if (obj == null) return null
         val id = obj.optString("id", "").trim()
         if (id.isEmpty()) return null
+        val joinedStallIds = parseStringList(obj.optJSONArray("joined_stall_ids"))
+        val joinedCount = obj.optInt("joined_stalls_count", joinedStallIds.size)
         return ChatUserSummary(
             id = id,
             username = if (obj.isNull("username")) "" else obj.optString("username", ""),
@@ -226,6 +316,11 @@ object DirectChatClient {
             bannerUrl = if (obj.isNull("banner_url")) "" else obj.optString("banner_url", ""),
             bio = if (obj.isNull("bio")) "" else obj.optString("bio", ""),
             city = if (obj.isNull("city")) "" else obj.optString("city", ""),
+            interests = parseStringList(obj.optJSONArray("interests")),
+            joinedStallIds = joinedStallIds,
+            friendsCount = obj.optInt("friends_count", 0),
+            joinedStallsCount = if (joinedCount > 0) joinedCount else joinedStallIds.size,
+            isDirectFriend = obj.optBoolean("is_direct_friend", false),
         )
     }
 

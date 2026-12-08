@@ -69,8 +69,8 @@ object ProfileMediaManager {
     fun peekCachedSlot(userId: String, slot: ProfileMediaSlot): Bitmap? =
         bitmapCache.get(slotCacheKey(userId, slot))
 
-    fun peekCachedRemote(remoteUrl: String): Bitmap? =
-        remoteUrl.takeIf { it.isNotBlank() }?.let { bitmapCache.get("url:$it") }
+    fun peekCachedRemote(remoteUrl: String, maxDimensionPx: Int = 256): Bitmap? =
+        remoteUrl.takeIf { it.isNotBlank() }?.let { bitmapCache.get("url:$maxDimensionPx:$it") }
 
     suspend fun importMediaFromUri(
         context: Context,
@@ -177,12 +177,12 @@ object ProfileMediaManager {
     ): Bitmap? {
         val clean = remoteUrl.trim()
         if (clean.isEmpty()) return null
-        peekCachedRemote(clean)?.let { return it }
+        peekCachedRemote(clean, maxDimensionPx)?.let { return it }
 
         return withContext(Dispatchers.IO) {
             val bmp = decodeRemoteOrDataUrl(clean, maxDimensionPx)
             if (bmp != null) {
-                bitmapCache.put("url:$clean", bmp)
+                bitmapCache.put("url:$maxDimensionPx:$clean", bmp)
             }
             bmp
         }
@@ -336,21 +336,28 @@ fun rememberProfileSlotBitmap(
 }
 
 @Composable
-fun rememberRemoteAvatarBitmap(remoteUrl: String): Bitmap? {
+fun rememberRemoteProfileBitmap(
+    remoteUrl: String,
+    maxDimensionPx: Int = 280,
+): Bitmap? {
     val context = LocalContext.current
-    var bitmap by remember(remoteUrl) {
-        mutableStateOf(ProfileMediaManager.peekCachedRemote(remoteUrl))
+    var bitmap by remember(remoteUrl, maxDimensionPx) {
+        mutableStateOf(ProfileMediaManager.peekCachedRemote(remoteUrl, maxDimensionPx))
     }
 
-    LaunchedEffect(remoteUrl) {
-        if (remoteUrl.isBlank()) {
-            bitmap = null
+    LaunchedEffect(remoteUrl, maxDimensionPx) {
+        bitmap = if (remoteUrl.isBlank()) {
+            null
         } else {
-            bitmap = ProfileMediaManager.loadRemoteBitmap(context, remoteUrl, maxDimensionPx = 240)
+            ProfileMediaManager.loadRemoteBitmap(context, remoteUrl, maxDimensionPx = maxDimensionPx)
         }
     }
     return bitmap
 }
+
+@Composable
+fun rememberRemoteAvatarBitmap(remoteUrl: String): Bitmap? =
+    rememberRemoteProfileBitmap(remoteUrl = remoteUrl, maxDimensionPx = 280)
 
 /**
  * Persists joined Stalls and instant identity toggles locally per user so edits reflect

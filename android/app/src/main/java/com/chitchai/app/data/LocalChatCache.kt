@@ -30,6 +30,22 @@ class LocalChatCache(context: Context) {
                 val obj = arr.optJSONObject(i) ?: continue
                 val id = obj.optString("id", "")
                 val peerObj = obj.optJSONObject("peer") ?: continue
+                val interestsArr = peerObj.optJSONArray("interests")
+                val interests = buildList {
+                    if (interestsArr != null) {
+                        for (j in 0 until interestsArr.length()) {
+                            interestsArr.optString(j).takeIf { it.isNotBlank() }?.let(::add)
+                        }
+                    }
+                }
+                val joinedArr = peerObj.optJSONArray("joinedStallIds")
+                val joinedIds = buildList {
+                    if (joinedArr != null) {
+                        for (j in 0 until joinedArr.length()) {
+                            joinedArr.optString(j).takeIf { it.isNotBlank() }?.let(::add)
+                        }
+                    }
+                }
                 val peer = ChatUserSummary(
                     id = peerObj.optString("id", ""),
                     username = peerObj.optString("username", ""),
@@ -39,6 +55,11 @@ class LocalChatCache(context: Context) {
                     bannerUrl = peerObj.optString("bannerUrl", ""),
                     bio = peerObj.optString("bio", ""),
                     city = peerObj.optString("city", ""),
+                    interests = interests,
+                    joinedStallIds = joinedIds,
+                    friendsCount = peerObj.optInt("friendsCount", 0),
+                    joinedStallsCount = peerObj.optInt("joinedStallsCount", joinedIds.size),
+                    isDirectFriend = peerObj.optBoolean("isDirectFriend", true),
                 )
                 if (id.isNotBlank() && peer.id.isNotBlank()) {
                     add(
@@ -68,6 +89,11 @@ class LocalChatCache(context: Context) {
                 .put("bannerUrl", conv.peer.bannerUrl)
                 .put("bio", conv.peer.bio)
                 .put("city", conv.peer.city)
+                .put("interests", JSONArray().apply { conv.peer.interests.forEach { put(it) } })
+                .put("joinedStallIds", JSONArray().apply { conv.peer.joinedStallIds.forEach { put(it) } })
+                .put("friendsCount", conv.peer.friendsCount)
+                .put("joinedStallsCount", conv.peer.joinedStallsCount)
+                .put("isDirectFriend", conv.peer.isDirectFriend)
             arr.put(
                 JSONObject()
                     .put("id", conv.id)

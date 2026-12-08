@@ -17,6 +17,11 @@ data class ChatUserSummary(
     val bannerUrl: String = "",
     val bio: String = "",
     val city: String = "",
+    val interests: List<String> = emptyList(),
+    val joinedStallIds: List<String> = emptyList(),
+    val friendsCount: Int = 0,
+    val joinedStallsCount: Int = 0,
+    val isDirectFriend: Boolean = false,
 ) {
     val displayTitle: String
         get() = fullName.trim().ifBlank {

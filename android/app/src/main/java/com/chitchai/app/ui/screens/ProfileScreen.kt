@@ -1,6 +1,5 @@
 package com.chitchai.app.ui.screens
 
-import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -13,8 +12,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,21 +19,17 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -44,7 +37,6 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.AlternateEmail
-import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Group
@@ -69,15 +61,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -100,6 +85,10 @@ import com.chitchai.app.data.UserProfile
 import com.chitchai.app.data.UserSession
 import com.chitchai.app.data.rememberProfileSlotBitmap
 import com.chitchai.app.ui.components.ChitChaiLogoMark
+import com.chitchai.app.ui.components.ProfileHeroBannerAndAvatar
+import com.chitchai.app.ui.components.ProfileInterestsInlineRow
+import com.chitchai.app.ui.components.ProfileOpenFlatRow
+import com.chitchai.app.ui.components.ProfileStatsRow
 import com.chitchai.app.ui.theme.ChitAccent
 import com.chitchai.app.ui.theme.ChitAccentText
 import com.chitchai.app.ui.theme.ChitBorderSubtle
@@ -130,6 +119,7 @@ fun ProfileScreen(
     profile: UserProfile,
     liquidState: LiquidState? = null,
     friends: List<ChatUserSummary> = emptyList(),
+    onOpenFriendProfile: (ChatUserSummary) -> Unit = {},
     onOpenFriendChat: (ChatUserSummary) -> Unit = {},
     onOpenDiscoverStalls: () -> Unit = {},
     onProfileUpdated: (UserProfile) -> Unit,
@@ -338,7 +328,7 @@ fun ProfileScreen(
 
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 // 1) Full-bleed Reddit-style Banner + Overlapping Avatar Header
-                                RedditHeroBannerAndAvatar(
+                                ProfileHeroBannerAndAvatar(
                                     bannerHeight = bannerTotalHeight,
                                     surfaceColor = canvasColor,
                                     bannerBitmap = bannerBitmap,
@@ -346,13 +336,61 @@ fun ProfileScreen(
                                     avatarColorHex = avatarColorHex,
                                     displayName = activeDisplayName,
                                     isAnonymousMode = isAnon,
-                                    onEditBannerClick = { if (!isAnon) mediaSheetSlot = ProfileMediaSlot.PUBLIC_BANNER },
-                                    onEditAvatarClick = { if (!isAnon) mediaSheetSlot = ProfileMediaSlot.PUBLIC_AVATAR },
-                                    onEditProfileClick = {
-                                        if (isAnon) editingAnonModal = true else editingProfileModal = true
-                                    },
-                                    onOpenSettingsClick = { showSettingsPage = true },
-                                )
+                                    allowMediaEdit = !isAnon,
+                                    onBannerClick = if (!isAnon) {
+                                        { mediaSheetSlot = ProfileMediaSlot.PUBLIC_BANNER }
+                                    } else null,
+                                    onAvatarClick = if (!isAnon) {
+                                        { mediaSheetSlot = ProfileMediaSlot.PUBLIC_AVATAR }
+                                    } else null,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .chitFrostedGlass(
+                                                shape = CircleShape,
+                                                highlighted = true,
+                                                elevation = 4.dp,
+                                            )
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                if (isAnon) editingAnonModal = true else editingProfileModal = true
+                                            }
+                                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Edit,
+                                                contentDescription = null,
+                                                tint = ChitTextPrimary,
+                                                modifier = Modifier.size(15.dp),
+                                            )
+                                            Text(
+                                                text = if (isAnon) "Edit username" else "Edit profile",
+                                                style = MaterialTheme.typography.labelLarge.copy(
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                ),
+                                                color = ChitTextPrimary,
+                                            )
+                                        }
+                                    }
+
+                                    ChitGlassIconButton(
+                                        onClick = { showSettingsPage = true },
+                                        liquidState = null,
+                                        size = 38.dp,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Tune,
+                                            contentDescription = "Settings & Security",
+                                            tint = ChitTextPrimary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
 
                                 // 2) Clean Open Identity Block (Zero boxes or cards!)
                                 Column(
@@ -544,6 +582,7 @@ fun ProfileScreen(
                                             applyProfileMutation { it.copy(joinedStallIds = updated) }
                                         },
                                         onOpenDiscoverStalls = onOpenDiscoverStalls,
+                                        onOpenFriendProfile = onOpenFriendProfile,
                                         onOpenFriendChat = onOpenFriendChat,
                                     )
                                 } else {
@@ -775,410 +814,6 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun RedditHeroBannerAndAvatar(
-    bannerHeight: androidx.compose.ui.unit.Dp,
-    surfaceColor: Color,
-    bannerBitmap: Bitmap?,
-    avatarBitmap: Bitmap?,
-    avatarColorHex: String,
-    displayName: String,
-    isAnonymousMode: Boolean,
-    onEditBannerClick: () -> Unit,
-    onEditAvatarClick: () -> Unit,
-    onEditProfileClick: () -> Unit,
-    onOpenSettingsClick: () -> Unit,
-) {
-    val avatarSize = 94.dp
-    val avatarBelowBanner = 48.dp
-    val avatarColor = remember(avatarColorHex) { parseAvatarHexColor(avatarColorHex) }
-    val avatarFg = remember(avatarColor) { contrastingAvatarForeground(avatarColor) }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(bannerHeight + avatarBelowBanner),
-    ) {
-        // Edge-to-edge Reddit-style Banner (customizable only in Public Profile)
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .height(bannerHeight)
-                .then(if (!isAnonymousMode) Modifier.clickable(onClick = onEditBannerClick) else Modifier),
-        ) {
-            if (!isAnonymousMode && bannerBitmap != null) {
-                val img = remember(bannerBitmap) { bannerBitmap.asImageBitmap() }
-                Image(
-                    bitmap = img,
-                    contentDescription = "Profile banner",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                CuratedArchitecturalBanner(isAnonymous = isAnonymousMode)
-            }
-
-            // Gentle top legibility veil behind status bar & floating glass header
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(84.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.Black.copy(alpha = if (!isAnonymousMode && bannerBitmap != null) 0.28f else 0.08f),
-                                Color.Transparent,
-                            ),
-                        ),
-                    ),
-            )
-
-            // Seamless bottom parchment transition veil
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(40.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.Transparent,
-                                surfaceColor.copy(alpha = 0.84f),
-                                surfaceColor,
-                            ),
-                        ),
-                    ),
-            )
-
-            // Floating Liquid Glass Banner Edit Pill (Public Profile only)
-            if (!isAnonymousMode) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 16.dp, bottom = 14.dp)
-                        .chitFrostedGlass(
-                            shape = CircleShape,
-                            highlighted = false,
-                            elevation = 4.dp,
-                        )
-                        .clip(CircleShape)
-                        .clickable(onClick = onEditBannerClick)
-                        .padding(horizontal = 11.dp, vertical = 6.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CameraAlt,
-                            contentDescription = "Change banner",
-                            tint = ChitTextPrimary,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = if (bannerBitmap != null) "Banner" else "Add banner",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            color = ChitTextPrimary,
-                        )
-                    }
-                }
-            }
-        }
-
-        // Overlapping Circular Avatar anchored cleanly at bottom-left of hero
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 20.dp)
-                .size(avatarSize),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(avatarSize)
-                    .shadow(
-                        elevation = 10.dp,
-                        shape = CircleShape,
-                        clip = false,
-                        ambientColor = Color.Black.copy(alpha = 0.14f),
-                        spotColor = Color.Black.copy(alpha = 0.22f),
-                    )
-                    .border(4.dp, surfaceColor, CircleShape)
-                    .padding(4.dp)
-                    .clip(CircleShape)
-                    .background(if (isAnonymousMode) Color(0xFF0D0D0D) else avatarColor)
-                    .then(if (!isAnonymousMode) Modifier.clickable(onClick = onEditAvatarClick) else Modifier),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (isAnonymousMode) {
-                    Icon(
-                        imageVector = Icons.Rounded.VisibilityOff,
-                        contentDescription = "Anonymous Avatar",
-                        tint = Color.White,
-                        modifier = Modifier.size(34.dp),
-                    )
-                } else if (avatarBitmap != null) {
-                    val img = remember(avatarBitmap) { avatarBitmap.asImageBitmap() }
-                    Image(
-                        bitmap = img,
-                        contentDescription = displayName,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    val initials = displayName.trim()
-                        .removePrefix("@")
-                        .split(Regex("\\s+"))
-                        .filter { it.isNotEmpty() }
-                        .let { parts ->
-                            when {
-                                parts.size >= 2 -> "${parts[0].first()}${parts[1].first()}".uppercase()
-                                parts.size == 1 -> parts[0].take(2).uppercase()
-                                else -> "CC"
-                            }
-                        }
-                    Text(
-                        text = initials,
-                        style = MaterialTheme.typography.headlineMedium.copy(fontSize = 28.sp),
-                        color = avatarFg,
-                    )
-                }
-            }
-
-            // Floating camera edit badge on avatar (Public Profile only)
-            if (!isAnonymousMode) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .offset(x = (-2).dp, y = (-2).dp)
-                        .size(28.dp)
-                        .chitFrostedGlass(
-                            shape = CircleShape,
-                            accentFill = true,
-                            elevation = 4.dp,
-                        )
-                        .border(2.dp, surfaceColor, CircleShape)
-                        .clip(CircleShape)
-                        .clickable(onClick = onEditAvatarClick),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AddAPhoto,
-                        contentDescription = "Edit photo",
-                        tint = ChitTextPrimary,
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-            }
-        }
-
-        // Action pills opposite avatar
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .chitFrostedGlass(
-                        shape = CircleShape,
-                        highlighted = true,
-                        elevation = 4.dp,
-                    )
-                    .clip(CircleShape)
-                    .clickable(onClick = onEditProfileClick)
-                    .padding(horizontal = 16.dp, vertical = 9.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = null,
-                        tint = ChitTextPrimary,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Text(
-                        text = if (isAnonymousMode) "Edit username" else "Edit profile",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = ChitTextPrimary,
-                    )
-                }
-            }
-
-            ChitGlassIconButton(
-                onClick = onOpenSettingsClick,
-                liquidState = null,
-                size = 38.dp,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Tune,
-                    contentDescription = "Settings & Security",
-                    tint = ChitTextPrimary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-    }
-    Spacer(modifier = Modifier.height(10.dp))
-}
-
-@Composable
-private fun CuratedArchitecturalBanner(isAnonymous: Boolean) {
-    Canvas(modifier = Modifier.fillMaxSize()) {
-        val gradient = if (isAnonymous) {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color(0xFF1A1713),
-                    Color(0xFF2B2418),
-                    Color(0xFF42341D),
-                ),
-                start = Offset.Zero,
-                end = Offset(size.width, size.height),
-            )
-        } else {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color(0xFFFFD84F),
-                    Color(0xFFF6E299),
-                    Color(0xFFF3ECE0),
-                ),
-                start = Offset(0f, 0f),
-                end = Offset(size.width, size.height),
-            )
-        }
-        drawRect(brush = gradient)
-
-        val arcColor = if (isAnonymous) {
-            ChitAccent.copy(alpha = 0.16f)
-        } else {
-            Color.White.copy(alpha = 0.48f)
-        }
-        drawCircle(
-            color = arcColor,
-            radius = size.width * 0.42f,
-            center = Offset(size.width * 0.84f, size.height * 0.28f),
-            style = Stroke(width = 1.6.dp.toPx()),
-        )
-        drawCircle(
-            color = arcColor.copy(alpha = arcColor.alpha * 0.6f),
-            radius = size.width * 0.62f,
-            center = Offset(size.width * 0.84f, size.height * 0.28f),
-            style = Stroke(width = 1.2.dp.toPx()),
-        )
-        drawCircle(
-            color = if (isAnonymous) ChitAccent.copy(alpha = 0.10f) else Color(0x30FFCC00),
-            radius = size.width * 0.30f,
-            center = Offset(size.width * 0.14f, size.height * 0.78f),
-        )
-    }
-}
-
-@Composable
-private fun ProfileStatsRow(
-    friendsCount: Int,
-    joinedStallsCount: Int,
-    onFriendsClick: () -> Unit,
-    onStallsClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .clickable(onClick = onFriendsClick)
-                .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = friendsCount.toString(),
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
-                color = ChitTextPrimary,
-            )
-            Text(
-                text = if (friendsCount == 1) "Friend" else "Friends",
-                style = MaterialTheme.typography.bodyMedium,
-                color = ChitTextSecondary,
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .width(1.dp)
-                .height(16.dp)
-                .background(ChitBorderSubtle),
-        )
-
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .clickable(onClick = onStallsClick)
-                .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = joinedStallsCount.toString(),
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
-                color = ChitTextPrimary,
-            )
-            Text(
-                text = if (joinedStallsCount == 1) "Joined Stall" else "Joined Stalls",
-                style = MaterialTheme.typography.bodyMedium,
-                color = ChitTextSecondary,
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ProfileInterestsInlineRow(interests: List<String>) {
-    FlowRow(
-        modifier = Modifier.padding(top = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        interests.forEach { tag ->
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.68f))
-                    .border(0.8.dp, ChitBorderSubtle, CircleShape)
-                    .padding(horizontal = 11.dp, vertical = 5.dp),
-            ) {
-                Text(
-                    text = tag,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    color = ChitTextSecondary,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun PublicProfileTabSection(
     selectedTab: PublicProfileTab,
     onSelectTab: (PublicProfileTab) -> Unit,
@@ -1189,6 +824,7 @@ private fun PublicProfileTabSection(
     onOpenAnonConfig: () -> Unit,
     onToggleLeaveStall: (String) -> Unit,
     onOpenDiscoverStalls: () -> Unit,
+    onOpenFriendProfile: (ChatUserSummary) -> Unit,
     onOpenFriendChat: (ChatUserSummary) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1238,13 +874,13 @@ private fun PublicProfileTabSection(
 
         when (selectedTab) {
             PublicProfileTab.OVERVIEW -> {
-                OpenFlatRow(
+                ProfileOpenFlatRow(
                     icon = Icons.Rounded.ChatBubbleOutline,
                     title = "1-on-1 Direct Chats",
                     subtitle = "Always shows ${matrix.directChatsLabel}",
                 )
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = ChitBorderSubtle, thickness = 0.8.dp)
-                OpenFlatRow(
+                ProfileOpenFlatRow(
                     icon = Icons.Rounded.Group,
                     title = "1-on-1 Friends in Stalls",
                     subtitle = "See ${matrix.friendsInStallsLabel}",
@@ -1252,7 +888,7 @@ private fun PublicProfileTabSection(
                     showChevron = true,
                 )
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = ChitBorderSubtle, thickness = 0.8.dp)
-                OpenFlatRow(
+                ProfileOpenFlatRow(
                     icon = if (profile.anonymousEnabled) Icons.Rounded.VisibilityOff else Icons.Rounded.Public,
                     title = "Everyone Else in Stalls & Sub-Stalls",
                     subtitle = "See ${matrix.strangersInStallsLabel}",
@@ -1260,7 +896,7 @@ private fun PublicProfileTabSection(
                     showChevron = true,
                 )
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = ChitBorderSubtle, thickness = 0.8.dp)
-                OpenFlatRow(
+                ProfileOpenFlatRow(
                     icon = Icons.Rounded.LocationCity,
                     title = "Broad Zone Discovery",
                     subtitle = if (profile.city.isNotBlank()) "${profile.city} · Exact spot never shared" else "Set your city for nearby Stalls",
@@ -1385,7 +1021,7 @@ private fun PublicProfileTabSection(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onOpenFriendChat(friend) }
+                                .clickable { onOpenFriendProfile(friend) }
                                 .padding(horizontal = 20.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1413,9 +1049,22 @@ private fun PublicProfileTabSection(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                            Box(
+                                modifier = Modifier
+                                    .chitFrostedGlass(shape = CircleShape, accentFill = true, elevation = 2.dp)
+                                    .clip(CircleShape)
+                                    .clickable { onOpenFriendChat(friend) }
+                                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    text = "Chat",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = ChitTextPrimary,
+                                )
+                            }
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                contentDescription = "Open chat",
+                                contentDescription = "View profile",
                                 tint = ChitTextSecondary,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -1426,7 +1075,7 @@ private fun PublicProfileTabSection(
                     }
                     HorizontalDivider(color = ChitBorderSubtle, thickness = 0.8.dp)
                     Text(
-                        text = "All active 1-on-1 chat connections count as Friends today. Dedicated friend requests are coming soon.",
+                        text = "Tap any friend to view their full profile, or tap Chat to message.",
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = ChitTextSecondary,
@@ -1446,7 +1095,7 @@ private fun AnonymousPreviewOnlySection(
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         HorizontalDivider(color = ChitBorderSubtle, thickness = 0.8.dp)
-        OpenFlatRow(
+        ProfileOpenFlatRow(
             icon = Icons.Rounded.AlternateEmail,
             title = "Username only",
             subtitle = "In Anonymous mode you can change only your username ($anonHandle). Photos, colors, and banners stay fixed.",
@@ -1454,7 +1103,7 @@ private fun AnonymousPreviewOnlySection(
             showChevron = true,
         )
         HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = ChitBorderSubtle, thickness = 0.8.dp)
-        OpenFlatRow(
+        ProfileOpenFlatRow(
             icon = Icons.Rounded.Tune,
             title = if (anonymousEnabled) "Anonymous settings & Stall visibility" else "Turn on & configure in Settings",
             subtitle = "Toggle Anonymous mode and choose whether 1-on-1 friends see your Public or Anonymous profile in Stalls.",
@@ -1462,50 +1111,5 @@ private fun AnonymousPreviewOnlySection(
             showChevron = true,
         )
         HorizontalDivider(color = ChitBorderSubtle, thickness = 0.8.dp)
-    }
-}
-
-@Composable
-private fun OpenFlatRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    onClick: (() -> Unit)? = null,
-    showChevron: Boolean = false,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = ChitAccentText,
-            modifier = Modifier.size(20.dp),
-        )
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.5.sp),
-                color = ChitTextPrimary,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = ChitTextSecondary,
-            )
-        }
-        if (showChevron) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = ChitTextSecondary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
     }
 }

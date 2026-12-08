@@ -12,7 +12,9 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -73,6 +75,7 @@ import com.chitchai.app.ui.components.ChitChaiBottomBar
 import com.chitchai.app.ui.screens.ChatScreen
 import com.chitchai.app.ui.screens.DiscoverScreen
 import com.chitchai.app.ui.screens.OnboardingScreen
+import com.chitchai.app.ui.screens.PeerProfileScreen
 import com.chitchai.app.ui.screens.ProfileScreen
 import com.chitchai.app.ui.screens.StallsScreen
 import com.chitchai.app.ui.theme.ChitAccentText
@@ -160,6 +163,8 @@ private fun ChitChaiApp(
     var currentTab by rememberSaveable { mutableStateOf(AppTab.CHAT) }
     var showProfile by rememberSaveable { mutableStateOf(false) }
     var activeConversation by remember { mutableStateOf<DirectConversation?>(null) }
+    var inspectedPeerProfile by remember { mutableStateOf<ChatUserSummary?>(null) }
+    var openingPeerChatBusy by remember { mutableStateOf(false) }
     var unreadChatCount by rememberSaveable { mutableIntStateOf(0) }
     var friendsList by remember { mutableStateOf<List<ChatUserSummary>>(emptyList()) }
 
@@ -258,6 +263,8 @@ private fun ChitChaiApp(
         activeSession = null
         activeProfile = null
         activeConversation = null
+        inspectedPeerProfile = null
+        openingPeerChatBusy = false
         friendsList = emptyList()
         unreadChatCount = 0
         currentTab = AppTab.CHAT
@@ -385,15 +392,43 @@ private fun ChitChaiApp(
             val dockLiquidState = rememberLiquidState()
             val swipeThresholdPx = with(LocalDensity.current) { 64.dp.toPx() }
             val isInsideChatThread = !showProfile && currentTab == AppTab.CHAT && activeConversation != null
+            val hideBottomNav = isInsideChatThread || inspectedPeerProfile != null
+
+            fun openChatWithUser(peer: ChatUserSummary) {
+                val sess = activeSession ?: return
+                val cachedConv = chatCache.loadConversations(sess.userId)
+                    .firstOrNull { it.peer.id == peer.id }
+                if (cachedConv != null) {
+                    inspectedPeerProfile = null
+                    activeConversation = cachedConv.copy(unreadCount = 0)
+                    showProfile = false
+                    currentTab = AppTab.CHAT
+                } else {
+                    openingPeerChatBusy = true
+                    scope.launch {
+                        val valid = ensureValidSession(false) ?: sess
+                        when (val res = DirectChatClient.getOrCreateConversation(valid, peer.id)) {
+                            is ChatResult.Success -> {
+                                inspectedPeerProfile = null
+                                activeConversation = res.data.copy(unreadCount = 0)
+                                showProfile = false
+                                currentTab = AppTab.CHAT
+                            }
+                            else -> Unit
+                        }
+                        openingPeerChatBusy = false
+                    }
+                }
+            }
 
             Box(modifier = Modifier.fillMaxSize()) {
                 // Sampling plane for the floating bottom Liquid Glass navigation bar.
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(if (!isInsideChatThread) Modifier.liquefiable(dockLiquidState) else Modifier)
-                        .pointerInput(currentTab, showProfile, isInsideChatThread) {
-                            if (!showProfile && !isInsideChatThread) {
+                        .then(if (!hideBottomNav) Modifier.liquefiable(dockLiquidState) else Modifier)
+                        .pointerInput(currentTab, showProfile, hideBottomNav) {
+                            if (!showProfile && !hideBottomNav) {
                                 var horizontalDistance = 0f
                                 detectHorizontalDragGestures(
                                     onDragStart = { horizontalDistance = 0f },
@@ -431,28 +466,8 @@ private fun ChitChaiApp(
                                 profile = activeProfile!!,
                                 liquidState = bgLiquidState,
                                 friends = friendsList,
-                                onOpenFriendChat = { friend ->
-                                    val sess = activeSession ?: return@ProfileScreen
-                                    val cachedConv = chatCache.loadConversations(sess.userId)
-                                        .firstOrNull { it.peer.id == friend.id }
-                                    if (cachedConv != null) {
-                                        activeConversation = cachedConv.copy(unreadCount = 0)
-                                        showProfile = false
-                                        currentTab = AppTab.CHAT
-                                    } else {
-                                        scope.launch {
-                                            val valid = ensureValidSession(false) ?: sess
-                                            when (val res = DirectChatClient.getOrCreateConversation(valid, friend.id)) {
-                                                is ChatResult.Success -> {
-                                                    activeConversation = res.data.copy(unreadCount = 0)
-                                                    showProfile = false
-                                                    currentTab = AppTab.CHAT
-                                                }
-                                                else -> Unit
-                                            }
-                                        }
-                                    }
-                                },
+                                onOpenFriendProfile = { friend -> inspectedPeerProfile = friend },
+                                onOpenFriendChat = { friend -> openChatWithUser(friend) },
                                 onOpenDiscoverStalls = {
                                     showProfile = false
                                     currentTab = AppTab.STALLS
@@ -476,6 +491,7 @@ private fun ChitChaiApp(
                                     onEnsureValidSession = { force -> ensureValidSession(force) },
                                     onUnreadTotalChanged = { unreadChatCount = it },
                                     onFriendsChanged = { friendsList = it },
+                                    onOpenPeerProfile = { peer -> inspectedPeerProfile = peer },
                                     onOpenProfile = { showProfile = true },
                                 )
                                 AppTab.STALLS -> StallsScreen(
@@ -500,7 +516,28 @@ private fun ChitChaiApp(
                 }
 
                 AnimatedVisibility(
-                    visible = !isInsideChatThread,
+                    visible = inspectedPeerProfile != null,
+                    enter = slideInHorizontally(tween(260)) { it / 3 } + fadeIn(tween(220)),
+                    exit = slideOutHorizontally(tween(240)) { it / 3 } + fadeOut(tween(180)),
+                ) {
+                    val peer = inspectedPeerProfile
+                    val sess = activeSession
+                    if (peer != null && sess != null) {
+                        val hasExistingConv = friendsList.any { it.id == peer.id } ||
+                            chatCache.loadConversations(sess.userId).any { it.peer.id == peer.id }
+                        PeerProfileScreen(
+                            session = sess,
+                            initialUser = peer,
+                            hasExistingConversation = hasExistingConv,
+                            messageActionBusy = openingPeerChatBusy,
+                            onMessageClick = { targetPeer -> openChatWithUser(targetPeer) },
+                            onBack = { inspectedPeerProfile = null },
+                        )
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = !hideBottomNav,
                     enter = slideInVertically(tween(240)) { it } + fadeIn(tween(220)),
                     exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(180)),
                     modifier = Modifier

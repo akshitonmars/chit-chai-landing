@@ -314,7 +314,7 @@ begin
     end as handle,
     case
       when show_public then coalesce(p.bio, '')
-      else coalesce(p.anon_bio, '')
+      else ''
     end as bio,
     case
       when show_public then coalesce(p.city, '')
@@ -322,15 +322,15 @@ begin
     end as city,
     case
       when show_public then coalesce(nullif(btrim(p.avatar_color), ''), '#FFCC00')
-      else coalesce(nullif(btrim(p.anon_avatar_color), ''), '#0D0D0D')
+      else '#0D0D0D'
     end as avatar_color,
     case
       when show_public then coalesce(p.avatar_url, '')
-      else coalesce(p.anon_avatar_url, '')
+      else ''
     end as avatar_url,
     case
       when show_public then coalesce(p.banner_url, '')
-      else coalesce(p.anon_banner_url, '')
+      else ''
     end as banner_url
   from public.profiles p
   cross join lateral (
@@ -354,6 +354,68 @@ begin
 end;
 $$;
 
+-- Full public profile lookup for viewing another user from 1-on-1 conversations, search, or friends list.
+drop function if exists public.get_user_full_profile(uuid);
+create function public.get_user_full_profile(
+  target_user_id uuid
+)
+returns table (
+  id uuid,
+  username text,
+  full_name text,
+  bio text,
+  city text,
+  avatar_color text,
+  avatar_url text,
+  banner_url text,
+  interests jsonb,
+  joined_stall_ids jsonb,
+  joined_stalls_count int,
+  friends_count int,
+  is_direct_friend boolean
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+begin
+  if me is null then
+    raise exception 'Authentication required';
+  end if;
+
+  return query
+  select
+    p.id,
+    coalesce(p.username, '') as username,
+    coalesce(nullif(btrim(p.full_name), ''), '@' || coalesce(p.username, 'member')) as full_name,
+    coalesce(p.bio, '') as bio,
+    coalesce(p.city, '') as city,
+    coalesce(nullif(btrim(p.avatar_color), ''), '#FFCC00') as avatar_color,
+    coalesce(p.avatar_url, '') as avatar_url,
+    coalesce(p.banner_url, '') as banner_url,
+    coalesce(p.interests, '[]'::jsonb) as interests,
+    coalesce(p.joined_stall_ids, '[]'::jsonb) as joined_stall_ids,
+    coalesce(jsonb_array_length(coalesce(p.joined_stall_ids, '[]'::jsonb)), 0)::int as joined_stalls_count,
+    (
+      select count(*)::int
+      from public.direct_conversations c
+      where (c.user_a = p.id or c.user_b = p.id)
+        and c.last_message_sender_id is not null
+    ) as friends_count,
+    exists (
+      select 1
+      from public.direct_conversations dc
+      where dc.user_a = least(me, p.id)
+        and dc.user_b = greatest(me, p.id)
+    ) as is_direct_friend
+  from public.profiles p
+  where p.id = target_user_id
+  limit 1;
+end;
+$$;
+
 revoke all on function public.search_chat_users(text, int) from public;
 grant execute on function public.search_chat_users(text, int) to authenticated;
 
@@ -365,3 +427,6 @@ grant execute on function public.list_direct_conversations() to authenticated;
 
 revoke all on function public.resolve_stall_member_profiles(uuid[]) from public;
 grant execute on function public.resolve_stall_member_profiles(uuid[]) to authenticated;
+
+revoke all on function public.get_user_full_profile(uuid) from public;
+grant execute on function public.get_user_full_profile(uuid) to authenticated;

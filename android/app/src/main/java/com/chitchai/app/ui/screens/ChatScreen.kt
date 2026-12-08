@@ -11,9 +11,11 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -75,10 +77,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -146,6 +150,7 @@ fun ChatScreen(
     onEnsureValidSession: suspend (Boolean) -> UserSession?,
     onUnreadTotalChanged: (Int) -> Unit = {},
     onFriendsChanged: (List<ChatUserSummary>) -> Unit = {},
+    onOpenPeerProfile: (ChatUserSummary) -> Unit = {},
     onOpenProfile: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -518,6 +523,7 @@ fun ChatScreen(
                         onSelectConversation(updated)
                     }
                 },
+                onOpenPeerProfile = onOpenPeerProfile,
                 onBack = {
                     onSelectConversation(null)
                     scope.launch { refreshInbox(silent = true) }
@@ -556,6 +562,7 @@ fun ChatScreen(
                             onSelectConversation(existing.copy(unreadCount = 0))
                         },
                         onStartOrOpenUser = { user -> startOrOpenChat(user) },
+                        onOpenUserProfile = { user -> onOpenPeerProfile(user) },
                         onRetrySearch = {
                             scope.launch {
                                 val activeSess = latestEnsureValidSession(false) ?: session
@@ -872,6 +879,7 @@ fun ChatScreen(
                                                         .animateItem()
                                                         .padding(horizontal = 16.dp)
                                                         .padding(bottom = 10.dp),
+                                                    onAvatarClick = { onOpenPeerProfile(conv.peer) },
                                                     onClick = { onSelectConversation(conv.copy(unreadCount = 0)) },
                                                 )
                                             }
@@ -895,6 +903,7 @@ fun ChatScreen(
                                                     showTopBorder = index == 0,
                                                     showBottomDivider = index < readConversations.lastIndex,
                                                     modifier = Modifier.animateItem(),
+                                                    onAvatarClick = { onOpenPeerProfile(conv.peer) },
                                                     onClick = { onSelectConversation(conv.copy(unreadCount = 0)) },
                                                 )
                                             }
@@ -1043,6 +1052,7 @@ private fun ChatSearchPage(
     onQueryChange: (String) -> Unit,
     onOpenConversation: (DirectConversation) -> Unit,
     onStartOrOpenUser: (ChatUserSummary) -> Unit,
+    onOpenUserProfile: (ChatUserSummary) -> Unit,
     onRetrySearch: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -1138,6 +1148,7 @@ private fun ChatSearchPage(
                             currentUserId = currentUserId,
                             nowInstant = nowInstant,
                             modifier = Modifier.animateItem(),
+                            onAvatarClick = { onOpenUserProfile(conv.peer) },
                             onClick = { onOpenConversation(conv) },
                         )
                     }
@@ -1219,6 +1230,7 @@ private fun ChatSearchPage(
                             isOpening = openingUserId == user.id,
                             hasExistingChat = conversations.any { it.peer.id == user.id },
                             modifier = Modifier.animateItem(),
+                            onAvatarClick = { onOpenUserProfile(user) },
                             onClick = { onStartOrOpenUser(user) },
                         )
                     }
@@ -1321,6 +1333,7 @@ private fun UserSearchResultRow(
     isOpening: Boolean,
     hasExistingChat: Boolean,
     modifier: Modifier = Modifier,
+    onAvatarClick: () -> Unit = {},
     onClick: () -> Unit,
 ) {
     Box(
@@ -1334,7 +1347,13 @@ private fun UserSearchResultRow(
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            UserAvatarBadge(user = user, sizeDp = 46)
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(enabled = !isOpening, onClick = onAvatarClick),
+            ) {
+                UserAvatarBadge(user = user, sizeDp = 46)
+            }
             Spacer(modifier = Modifier.width(12.dp))
             Column(
                 modifier = Modifier.weight(1f),
@@ -1407,14 +1426,17 @@ private fun UserSearchResultRow(
 /**
  * Floating Liquid Glass card used for unread conversations (no username shown).
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FloatingUnreadConversationCard(
     conversation: DirectConversation,
     currentUserId: String,
     nowInstant: Instant,
     modifier: Modifier = Modifier,
+    onAvatarClick: () -> Unit = {},
     onClick: () -> Unit,
 ) {
+    val haptics = LocalHapticFeedback.current
     val hasUnread = conversation.unreadCount > 0 && conversation.lastMessageSenderId != currentUserId
     Box(
         modifier = modifier
@@ -1425,11 +1447,23 @@ private fun FloatingUnreadConversationCard(
                 elevation = if (hasUnread) 10.dp else 5.dp,
                 borderWidth = if (hasUnread) 1.3.dp else 1.dp,
             )
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onAvatarClick()
+                },
+            )
             .padding(horizontal = 15.dp, vertical = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            UserAvatarBadge(user = conversation.peer, sizeDp = 48)
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onAvatarClick),
+            ) {
+                UserAvatarBadge(user = conversation.peer, sizeDp = 48)
+            }
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(
@@ -1521,6 +1555,7 @@ private fun FloatingUnreadConversationCard(
 /**
  * Fixed, full-width edge-to-edge row used for already-read conversations (no username shown).
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FixedFullWidthReadConversationRow(
     conversation: DirectConversation,
@@ -1529,8 +1564,10 @@ private fun FixedFullWidthReadConversationRow(
     showTopBorder: Boolean,
     showBottomDivider: Boolean,
     modifier: Modifier = Modifier,
+    onAvatarClick: () -> Unit = {},
     onClick: () -> Unit,
 ) {
+    val haptics = LocalHapticFeedback.current
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -1542,7 +1579,13 @@ private fun FixedFullWidthReadConversationRow(
                     ),
                 ),
             )
-            .clickable(onClick = onClick),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onAvatarClick()
+                },
+            ),
     ) {
         if (showTopBorder) {
             HorizontalDivider(color = ChitBorderSubtle, thickness = 1.dp)
@@ -1553,7 +1596,13 @@ private fun FixedFullWidthReadConversationRow(
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            UserAvatarBadge(user = conversation.peer, sizeDp = 46)
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onAvatarClick),
+            ) {
+                UserAvatarBadge(user = conversation.peer, sizeDp = 46)
+            }
             Spacer(modifier = Modifier.width(13.dp))
 
             Column(

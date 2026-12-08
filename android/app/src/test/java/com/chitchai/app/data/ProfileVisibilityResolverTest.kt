@@ -129,4 +129,32 @@ class ProfileVisibilityResolverTest {
         val joined = ProfileVisibilityResolver.resolveJoinedStalls(hybrid.joinedStallIds)
         assertEquals(listOf("main", "extreme", "espresso-club"), joined.map { it.id })
     }
+
+    @Test
+    fun peerSummaryPreservesFullProfileFieldsAndCounts() {
+        val peer = ChatUserSummary(
+            id = "peer-dhruv",
+            username = "dhruv",
+            fullName = "Dhruv Verma",
+            avatarColor = "#15803D",
+            avatarUrl = "https://cdn.example.com/dhruv_avatar.jpg",
+            bannerUrl = "https://cdn.example.com/dhruv_banner.jpg",
+            bio = "Weekend espresso runs",
+            city = "Delhi",
+            interests = listOf("Cars & Motorsport", "Coffee & Craft"),
+            joinedStallIds = listOf("main", "chandigarh-cars"),
+            friendsCount = 12,
+            joinedStallsCount = 2,
+            isDirectFriend = true,
+        )
+
+        assertEquals("Dhruv Verma", peer.displayTitle)
+        assertEquals("@dhruv", peer.handleLabel)
+        assertEquals("DV", peer.initials)
+        assertEquals(12, peer.friendsCount)
+        assertEquals(2, peer.joinedStallsCount)
+        assertTrue(peer.isDirectFriend)
+        val stalls = ProfileVisibilityResolver.resolveJoinedStalls(peer.joinedStallIds)
+        assertEquals(listOf("main", "chandigarh-cars"), stalls.map { it.id })
+    }
 }

@@ -57,6 +57,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CameraAlt
@@ -163,6 +164,7 @@ internal fun ChatThreadScreen(
     chatCache: LocalChatCache,
     onEnsureValidSession: suspend (Boolean) -> UserSession?,
     onConversationActivity: (DirectConversation) -> Unit,
+    onOpenPeerProfile: (ChatUserSummary) -> Unit = {},
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -718,6 +720,8 @@ internal fun ChatThreadScreen(
                                     highlighted = true,
                                     elevation = 8.dp,
                                 )
+                                .clip(RoundedCornerShape(28.dp))
+                                .clickable { onOpenPeerProfile(conversation.peer) }
                                 .padding(horizontal = 24.dp, vertical = 28.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -882,6 +886,8 @@ internal fun ChatThreadScreen(
                             dispersion = 0.044f,
                             elevation = 12.dp,
                         )
+                        .clip(CircleShape)
+                        .clickable { onOpenPeerProfile(conversation.peer) }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -901,7 +907,7 @@ internal fun ChatThreadScreen(
                             conversation.peer.handleLabel.isNotBlank() && conversation.peer.city.isNotBlank() ->
                                 "${conversation.peer.handleLabel} · ${conversation.peer.city}"
                             conversation.peer.handleLabel.isNotBlank() -> conversation.peer.handleLabel
-                            else -> "Direct conversation"
+                            else -> "Tap to view full profile"
                         }
                         Text(
                             text = subtitle,
@@ -913,6 +919,13 @@ internal fun ChatThreadScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = "View profile",
+                        tint = ChitTextSecondary.copy(alpha = 0.72f),
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
 
