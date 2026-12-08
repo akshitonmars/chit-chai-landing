@@ -8,7 +8,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 
@@ -420,43 +419,61 @@ class E2eeMediaCoordinator(
             attachmentId: String,
             mediaBytes: ByteArray,
         ): ByteArray {
-            val header = JSONObject()
-                .put("k", kind.name)
-                .put("m", mimeType)
-                .put("l", label)
-                .put("c", caption)
-                .put("a", attachmentId)
-                .toString()
-                .toByteArray(Charsets.UTF_8)
+            val mimeB = mimeType.toByteArray(Charsets.UTF_8)
+            val labelB = label.toByteArray(Charsets.UTF_8)
+            val captionB = caption.toByteArray(Charsets.UTF_8)
+            val attIdB = attachmentId.toByteArray(Charsets.UTF_8)
 
-            return ByteBuffer.allocate(4 + header.size + mediaBytes.size)
-                .putInt(header.size)
-                .put(header)
-                .put(mediaBytes)
-                .array()
+            val totalSize = 3 + 16 + mimeB.size + labelB.size + captionB.size + attIdB.size + mediaBytes.size
+            val buf = ByteBuffer.allocate(totalSize)
+            buf.put(0xCC.toByte())
+            buf.put(0x01.toByte())
+            buf.put(kind.ordinal.toByte())
+            putSizedBytes(buf, mimeB)
+            putSizedBytes(buf, labelB)
+            putSizedBytes(buf, captionB)
+            putSizedBytes(buf, attIdB)
+            buf.put(mediaBytes)
+            return buf.array()
         }
 
         internal fun unpackMediaEnvelope(bytes: ByteArray): UnpackedEnvelope? {
-            if (bytes.size < 4) return null
+            if (bytes.size < 19) return null
             val buf = ByteBuffer.wrap(bytes)
-            val headerLen = buf.int
-            if (headerLen <= 0 || headerLen > 16_384 || 4 + headerLen > bytes.size) return null
-            val headerBytes = ByteArray(headerLen)
-            buf.get(headerBytes)
-            val mediaBytes = ByteArray(bytes.size - 4 - headerLen)
+            if (buf.get() != 0xCC.toByte() || buf.get() != 0x01.toByte()) return null
+            val kindOrdinal = buf.get().toInt() and 0xFF
+            val kind = LocalMediaKind.entries.getOrNull(kindOrdinal) ?: LocalMediaKind.IMAGE
+
+            val mimeType = readSizedString(buf) ?: return null
+            val label = readSizedString(buf) ?: return null
+            val caption = readSizedString(buf) ?: return null
+            val attachmentId = readSizedString(buf) ?: return null
+
+            val mediaBytes = ByteArray(buf.remaining())
             buf.get(mediaBytes)
 
-            val json = runCatching { JSONObject(String(headerBytes, Charsets.UTF_8)) }.getOrNull() ?: return null
-            val kind = runCatching { LocalMediaKind.valueOf(json.optString("k", LocalMediaKind.IMAGE.name)) }
-                .getOrDefault(LocalMediaKind.IMAGE)
             return UnpackedEnvelope(
                 kind = kind,
-                mimeType = json.optString("m", "image/jpeg"),
-                label = json.optString("l", "Private photo"),
-                caption = json.optString("c", ""),
-                attachmentId = json.optString("a", ""),
+                mimeType = mimeType.ifBlank { "image/jpeg" },
+                label = label.ifBlank { "Private photo" },
+                caption = caption,
+                attachmentId = attachmentId,
                 mediaBytes = mediaBytes,
             )
+        }
+
+        private fun putSizedBytes(buf: ByteBuffer, data: ByteArray) {
+            buf.putInt(data.size)
+            buf.put(data)
+        }
+
+        private fun readSizedString(buf: ByteBuffer): String? {
+            if (buf.remaining() < 4) return null
+            val len = buf.int
+            if (len < 0 || len > 65_536 || len > buf.remaining()) return null
+            val arr = ByteArray(len)
+            buf.get(arr)
+            return String(arr, Charsets.UTF_8)
         }
 
         internal fun splitIntoChunks(text: String, chunkSize: Int): List<String> {
