@@ -90,9 +90,11 @@ import com.chitchai.app.ui.theme.ChitBorderStrong
 import com.chitchai.app.ui.theme.ChitBorderSubtle
 import com.chitchai.app.ui.theme.ChitDanger
 import com.chitchai.app.ui.theme.ChitGlassIconButton
+import com.chitchai.app.ui.theme.ChitOnAccent
 import com.chitchai.app.ui.theme.ChitSuccess
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
+import com.chitchai.app.ui.theme.LocalChitPalette
 import com.chitchai.app.ui.theme.chitFrostedGlass
 import com.chitchai.app.ui.theme.chitLiquidGlass
 import io.github.fletchmckee.liquid.liquefiable
@@ -114,6 +116,7 @@ fun ProfileSettingsView(
     onProfileUpdated: (UserProfile) -> Unit,
     onRequestSignOut: () -> Unit,
     onBack: () -> Unit,
+    onPreviewSplash: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val activity = context as? FragmentActivity
@@ -137,16 +140,17 @@ fun ProfileSettingsView(
     val statusTopPadding = (contentPadding.calculateTopPadding() - 8.dp).coerceAtLeast(10.dp)
     val topScrollPadding = if (headerHeightDp > 0.dp) statusTopPadding + headerHeightDp + 14.dp else statusTopPadding + 68.dp
 
+    val palette = LocalChitPalette.current
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = ChitTextPrimary,
-        unfocusedBorderColor = Color.White.copy(alpha = 0.78f),
+        unfocusedBorderColor = ChitBorderStrong,
         focusedLabelColor = ChitTextSecondary,
         unfocusedLabelColor = ChitTextSecondary,
         focusedTextColor = ChitTextPrimary,
         unfocusedTextColor = ChitTextPrimary,
         cursorColor = ChitTextPrimary,
-        focusedContainerColor = Color.White.copy(alpha = 0.62f),
-        unfocusedContainerColor = Color.White.copy(alpha = 0.48f),
+        focusedContainerColor = palette.inputFocused,
+        unfocusedContainerColor = palette.inputUnfocused,
     )
 
     val bioBoundToCurrent = BiometricPasskeyManager.isBoundToUser(context, session.userId)
@@ -170,13 +174,16 @@ fun ProfileSettingsView(
                         bottom = contentPadding.calculateBottomPadding() + 18.dp,
                     ),
             ) {
+                ThemeSettingsSection(onPreviewSplash = onPreviewSplash)
+
+                Spacer(modifier = Modifier.height(22.dp))
                 SettingsSectionLabel("ANONYMOUS MODE & STALL PRIVACY")
 
                 HorizontalDivider(color = ChitBorderSubtle, thickness = 0.8.dp)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color.White.copy(alpha = 0.56f))
+                        .background(palette.rowFillTop)
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -212,7 +219,7 @@ fun ProfileSettingsView(
                             }
                         },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = ChitTextPrimary,
+                            checkedThumbColor = ChitOnAccent,
                             checkedTrackColor = ChitAccent,
                         ),
                     )
@@ -235,7 +242,7 @@ fun ProfileSettingsView(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color.White.copy(alpha = 0.50f)),
+                            .background(palette.rowFillBottom),
                     ) {
                         HorizontalDivider(color = ChitBorderSubtle, thickness = 0.8.dp)
                         Column(
@@ -302,7 +309,7 @@ fun ProfileSettingsView(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color.White.copy(alpha = 0.58f))
+                        .background(palette.rowFillTop)
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -418,7 +425,7 @@ fun ProfileSettingsView(
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = ChitAccent, contentColor = ChitTextPrimary),
+                                colors = ButtonDefaults.buttonColors(containerColor = ChitAccent, contentColor = ChitOnAccent),
                             ) { Text("Save new PIN", fontWeight = FontWeight.SemiBold) }
                         }
                     }
@@ -430,7 +437,7 @@ fun ProfileSettingsView(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color.White.copy(alpha = 0.58f))
+                        .background(palette.rowFillTop)
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -558,7 +565,7 @@ fun ProfileSettingsView(
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(14.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = ChitAccent, contentColor = ChitTextPrimary),
+                                    colors = ButtonDefaults.buttonColors(containerColor = ChitAccent, contentColor = ChitOnAccent),
                                 ) { Text("Scan Fingerprint & Link", fontWeight = FontWeight.SemiBold) }
                             }
                         }
@@ -579,7 +586,7 @@ fun ProfileSettingsView(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color.White.copy(alpha = 0.56f))
+                        .background(palette.rowFillTop)
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -607,7 +614,7 @@ fun ProfileSettingsView(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color.White.copy(alpha = 0.56f))
+                        .background(palette.rowFillTop)
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -762,7 +769,7 @@ private fun SettingsActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.White.copy(alpha = 0.56f))
+            .background(LocalChitPalette.current.rowFillTop)
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -798,11 +805,12 @@ private fun SettingsVisibilityRuleOption(
     icon: ImageVector,
     onClick: () -> Unit,
 ) {
+    val palette = LocalChitPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) Color.White.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.45f))
+            .background(if (selected) palette.surfaceElevated else palette.surface.copy(alpha = 0.72f))
             .border(
                 width = if (selected) 1.3.dp else 0.8.dp,
                 color = if (selected) ChitAccent else ChitBorderSubtle,
@@ -817,13 +825,13 @@ private fun SettingsVisibilityRuleOption(
             modifier = Modifier
                 .size(34.dp)
                 .clip(CircleShape)
-                .background(if (selected) ChitAccent.copy(alpha = 0.28f) else Color(0x140D0D0D)),
+                .background(if (selected) ChitAccent.copy(alpha = 0.28f) else ChitBorderSubtle),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (selected) ChitTextPrimary else ChitTextSecondary,
+                tint = if (selected) ChitAccentText else ChitTextSecondary,
                 modifier = Modifier.size(18.dp),
             )
         }
@@ -848,7 +856,7 @@ private fun SettingsVisibilityRuleOption(
                 .clip(CircleShape)
                 .border(
                     width = 1.6.dp,
-                    color = if (selected) ChitAccentText else ChitBorderSubtle,
+                    color = if (selected) ChitAccent else ChitBorderSubtle,
                     shape = CircleShape,
                 )
                 .background(if (selected) ChitAccent else Color.Transparent),
@@ -858,7 +866,7 @@ private fun SettingsVisibilityRuleOption(
                 Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
-                    tint = ChitTextPrimary,
+                    tint = ChitOnAccent,
                     modifier = Modifier.size(13.dp),
                 )
             }

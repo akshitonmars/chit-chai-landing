@@ -1,7 +1,9 @@
 package com.chitchai.app
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
@@ -9,6 +11,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,16 +20,23 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,10 +56,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
@@ -68,22 +88,30 @@ import com.chitchai.app.data.LocalChatCache
 import com.chitchai.app.data.LocalProfilePreferencesStore
 import com.chitchai.app.data.ProfileMediaManager
 import com.chitchai.app.data.SecureMediaVault
+import com.chitchai.app.data.ChitThemeStore
 import com.chitchai.app.data.UserProfile
 import com.chitchai.app.data.UserSession
 import com.chitchai.app.ui.components.AppTab
 import com.chitchai.app.ui.components.ChitChaiBottomBar
+import com.chitchai.app.ui.components.ChitChaiLogoMark
 import com.chitchai.app.ui.screens.ChatScreen
 import com.chitchai.app.ui.screens.DiscoverScreen
 import com.chitchai.app.ui.screens.OnboardingScreen
 import com.chitchai.app.ui.screens.PeerProfileScreen
 import com.chitchai.app.ui.screens.ProfileScreen
 import com.chitchai.app.ui.screens.StallsScreen
+import com.chitchai.app.ui.theme.ChitAccent
 import com.chitchai.app.ui.theme.ChitAccentText
 import com.chitchai.app.ui.theme.ChitAmbientBackdrop
 import com.chitchai.app.ui.theme.ChitChaiTheme
 import com.chitchai.app.ui.theme.ChitGlassPanel
+import com.chitchai.app.ui.theme.ChitTextPrimary
+import com.chitchai.app.ui.theme.LocalChitPalette
+import com.chitchai.app.ui.theme.buildChitThemePalette
+import com.chitchai.app.ui.theme.resolveDarkTheme
 import io.github.fletchmckee.liquid.liquefiable
 import io.github.fletchmckee.liquid.rememberLiquidState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -93,19 +121,71 @@ class MainActivity : FragmentActivity() {
     private var incomingAuthUri by mutableStateOf<Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val initialThemePref = ChitThemeStore.init(this)
+        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+
+        val systemDarkAtBoot = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val initialPalette = buildChitThemePalette(initialThemePref, systemDarkAtBoot)
+        val initialBarStyle = if (initialPalette.isDark) {
+            SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+        }
+        window.setBackgroundDrawable(ColorDrawable(initialPalette.background.toArgb()))
+        enableEdgeToEdge(statusBarStyle = initialBarStyle, navigationBarStyle = initialBarStyle)
+
+        splashScreen.setOnExitAnimationListener { splashProvider ->
+            splashProvider.view.animate()
+                .alpha(0f)
+                .setDuration(140L)
+                .withEndAction { splashProvider.remove() }
+                .start()
+        }
+
         incomingAuthUri = intent?.data
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
-        )
+
         setContent {
-            ChitChaiTheme {
-                ChitChaiApp(
-                    pendingAuthUri = incomingAuthUri,
-                    onConsumedAuthUri = { incomingAuthUri = null },
-                )
+            val themePref by ChitThemeStore.preference.collectAsState()
+            var showBrandedSplash by rememberSaveable { mutableStateOf(true) }
+            var splashPlayToken by rememberSaveable { mutableIntStateOf(0) }
+
+            ChitChaiTheme(preference = themePref) {
+                val palette = LocalChitPalette.current
+                val isDark = resolveDarkTheme(themePref.mode, palette.isDark)
+
+                LaunchedEffect(isDark, palette.background) {
+                    val barStyle = if (isDark) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    }
+                    enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+                    window.setBackgroundDrawable(ColorDrawable(palette.background.toArgb()))
+                }
+
+                Box(modifier = Modifier.fillMaxSize()) {
+                    ChitChaiApp(
+                        pendingAuthUri = incomingAuthUri,
+                        onConsumedAuthUri = { incomingAuthUri = null },
+                        onPreviewSplash = {
+                            splashPlayToken += 1
+                            showBrandedSplash = true
+                        },
+                    )
+
+                    AnimatedVisibility(
+                        visible = showBrandedSplash,
+                        enter = fadeIn(tween(150)),
+                        exit = fadeOut(tween(260)),
+                    ) {
+                        ChitBrandedSplashOverlay(
+                            playToken = splashPlayToken,
+                            onFinished = { showBrandedSplash = false },
+                        )
+                    }
+                }
             }
         }
     }
@@ -142,6 +222,7 @@ private fun parseCallbackParams(uri: Uri): Map<String, String> {
 private fun ChitChaiApp(
     pendingAuthUri: Uri?,
     onConsumedAuthUri: () -> Unit,
+    onPreviewSplash: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -477,6 +558,7 @@ private fun ChitChaiApp(
                                     profilePrefsStore.saveIdentityCache(updated)
                                 },
                                 onSignOut = { signOut() },
+                                onPreviewSplash = onPreviewSplash,
                             )
                         } else {
                             when (destination.second) {
@@ -558,6 +640,93 @@ private fun ChitChaiApp(
                         onOpenProfile = { showProfile = true },
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChitBrandedSplashOverlay(
+    playToken: Int,
+    onFinished: () -> Unit,
+) {
+    val palette = LocalChitPalette.current
+    var revealStarted by remember(playToken) { mutableStateOf(false) }
+
+    LaunchedEffect(playToken) {
+        revealStarted = true
+        delay(560L)
+        onFinished()
+    }
+
+    val logoScale by animateFloatAsState(
+        targetValue = if (revealStarted) 1f else 0.86f,
+        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        label = "splashLogoScale",
+    )
+    val labelAlpha by animateFloatAsState(
+        targetValue = if (revealStarted) 1f else 0f,
+        animationSpec = tween(durationMillis = 360, delayMillis = 80),
+        label = "splashLabelAlpha",
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.glassCanvas),
+        contentAlignment = Alignment.Center,
+    ) {
+        ChitAmbientBackdrop(modifier = Modifier.fillMaxSize())
+
+        // Theme-matched ambient splash halo behind emblem
+        Box(
+            modifier = Modifier
+                .size(230.dp)
+                .background(
+                    Brush.radialGradient(
+                        listOf(
+                            palette.auroraPrimary.copy(alpha = (palette.auroraPrimary.alpha * 2.2f).coerceAtMost(0.55f)),
+                            Color.Transparent,
+                        ),
+                    ),
+                    CircleShape,
+                ),
+        )
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.scale(logoScale),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(104.dp)
+                    .clip(CircleShape)
+                    .background(palette.surface.copy(alpha = 0.78f))
+                    .border(2.dp, ChitAccent.copy(alpha = 0.72f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                ChitChaiLogoMark(size = 64.dp)
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.alpha(labelAlpha),
+            ) {
+                Text(
+                    text = "Chit Chai",
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                    color = ChitTextPrimary,
+                )
+                Text(
+                    text = "${palette.preference.preset.label.uppercase()} · ENCRYPTED & OPEN",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.4.sp,
+                    ),
+                    color = ChitAccentText,
+                )
             }
         }
     }

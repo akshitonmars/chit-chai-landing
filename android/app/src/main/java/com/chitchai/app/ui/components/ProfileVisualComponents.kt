@@ -61,6 +61,7 @@ import com.chitchai.app.ui.theme.ChitAccentText
 import com.chitchai.app.ui.theme.ChitBorderSubtle
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
+import com.chitchai.app.ui.theme.LocalChitPalette
 import com.chitchai.app.ui.theme.chitFrostedGlass
 
 @Composable
@@ -279,8 +280,15 @@ internal fun ProfileHeroBannerAndAvatar(
 @Composable
 internal fun CuratedArchitecturalBanner(
     isAnonymous: Boolean,
-    seedColor: Color = ChitAccent,
+    seedColor: Color = Color.Unspecified,
 ) {
+    val palette = LocalChitPalette.current
+    val resolvedSeed = if (seedColor == Color.Unspecified) palette.accent else seedColor
+    val accentForCanvas = palette.accent
+    val darkModeCanvas = palette.isDark
+    val surfaceDeep = palette.surface
+    val surfaceElevated = palette.surfaceElevated
+
     Canvas(modifier = Modifier.fillMaxSize()) {
         val gradient = if (isAnonymous) {
             Brush.linearGradient(
@@ -292,9 +300,21 @@ internal fun CuratedArchitecturalBanner(
                 start = Offset.Zero,
                 end = Offset(size.width, size.height),
             )
+        } else if (darkModeCanvas) {
+            val topTint = lerp(surfaceElevated, accentForCanvas, 0.34f)
+            val midTint = lerp(surfaceDeep, resolvedSeed, 0.24f)
+            Brush.linearGradient(
+                colors = listOf(
+                    topTint,
+                    midTint,
+                    surfaceDeep,
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(size.width, size.height),
+            )
         } else {
-            val topTint = lerp(ChitAccent, seedColor, 0.32f)
-            val midTint = lerp(Color(0xFFF6E299), seedColor, 0.16f)
+            val topTint = lerp(accentForCanvas, resolvedSeed, 0.32f)
+            val midTint = lerp(Color(0xFFF6E299), resolvedSeed, 0.16f)
             Brush.linearGradient(
                 colors = listOf(
                     topTint,
@@ -307,8 +327,8 @@ internal fun CuratedArchitecturalBanner(
         }
         drawRect(brush = gradient)
 
-        val arcColor = if (isAnonymous) {
-            ChitAccent.copy(alpha = 0.16f)
+        val arcColor = if (isAnonymous || darkModeCanvas) {
+            accentForCanvas.copy(alpha = 0.20f)
         } else {
             Color.White.copy(alpha = 0.48f)
         }
@@ -325,7 +345,7 @@ internal fun CuratedArchitecturalBanner(
             style = Stroke(width = 1.2.dp.toPx()),
         )
         drawCircle(
-            color = if (isAnonymous) ChitAccent.copy(alpha = 0.10f) else seedColor.copy(alpha = 0.20f),
+            color = if (isAnonymous) accentForCanvas.copy(alpha = 0.10f) else resolvedSeed.copy(alpha = 0.20f),
             radius = size.width * 0.30f,
             center = Offset(size.width * 0.14f, size.height * 0.78f),
         )
@@ -411,7 +431,7 @@ internal fun ProfileInterestsInlineRow(interests: List<String>) {
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.68f))
+                    .background(LocalChitPalette.current.pillNeutralFill)
                     .border(0.8.dp, ChitBorderSubtle, CircleShape)
                     .padding(horizontal = 11.dp, vertical = 5.dp),
             ) {

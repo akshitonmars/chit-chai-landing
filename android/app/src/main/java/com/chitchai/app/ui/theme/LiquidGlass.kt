@@ -94,46 +94,55 @@ fun Modifier.chitGlassChrome(
     shape: Shape,
     edge: ChitGlassEdge,
 ): Modifier {
+    val palette = LocalChitPalette.current
     val view = LocalView.current
     if (backdrop == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !view.isHardwareAccelerated) {
         return this
             .clip(shape)
-            .background(Color.White.copy(alpha = 0.94f))
-            .border(1.dp, Color.White.copy(alpha = 0.9f), shape)
+            .background(palette.glassFrostedTop)
+            .border(1.dp, palette.glassBorderNeutral, shape)
     }
+
+    val surfaceColors = if (palette.isDark) {
+        listOf(
+            palette.surfaceElevated.copy(alpha = 0.58f),
+            palette.surface.copy(alpha = 0.44f),
+            palette.surfaceElevated.copy(alpha = 0.52f),
+        )
+    } else {
+        listOf(
+            Color.White.copy(alpha = 0.42f),
+            Color.White.copy(alpha = 0.24f),
+            Color.White.copy(alpha = 0.34f),
+        )
+    }
+    val edgeLineColor = palette.glassRimBright
+    val chromeBorderColor = palette.glassBorderNeutral
 
     return this.drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
         highlight = { Highlight.Default },
         effects = {
-            colorControls(brightness = 0.035f, contrast = 1.02f, saturation = 1.22f)
+            colorControls(brightness = if (palette.isDark) -0.02f else 0.035f, contrast = 1.02f, saturation = 1.22f)
             blur(18.dp.toPx())
             lens(14.dp.toPx(), size.minDimension * 0.48f, false)
         },
         onDrawBackdrop = { drawBackdrop -> drawBackdrop() },
         onDrawSurface = {
-            drawRect(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.42f),
-                        Color.White.copy(alpha = 0.24f),
-                        Color.White.copy(alpha = 0.34f),
-                    ),
-                ),
-            )
+            drawRect(Brush.verticalGradient(surfaceColors))
             val y = when (edge) {
                 ChitGlassEdge.Top -> 0f
                 ChitGlassEdge.Bottom -> size.height - 1.dp.toPx()
             }
             drawLine(
-                color = Color.White.copy(alpha = 0.82f),
+                color = edgeLineColor,
                 start = Offset(0f, y),
                 end = Offset(size.width, y),
                 strokeWidth = 1.dp.toPx(),
             )
         },
-    ).border(1.dp, Color.White.copy(alpha = 0.56f), shape)
+    ).border(1.dp, chromeBorderColor, shape)
 }
 
 /**
@@ -142,20 +151,24 @@ fun Modifier.chitGlassChrome(
  */
 @Composable
 fun ChitAmbientBackdrop(modifier: Modifier = Modifier) {
+    val palette = LocalChitPalette.current
+    val primaryCurveColor = palette.accentText.copy(alpha = if (palette.isDark) 0.12f else 0.055f)
+    val secondaryCurveColor = palette.auroraSecondary.copy(alpha = if (palette.isDark) 0.16f else 0.09f)
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(
                 Brush.linearGradient(
                     colors = listOf(
-                        Color(0xFFFCF9F0),
-                        Color(0xFFF2F6FC),
-                        Color(0xFFFAF6EB),
+                        palette.backdropTop,
+                        palette.backdropBottom,
+                        palette.glassCanvas,
                     ),
                 ),
             ),
     ) {
-        // Warm chai-gold upper bloom
+        // Accent upper bloom
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -164,15 +177,15 @@ fun ChitAmbientBackdrop(modifier: Modifier = Modifier) {
                 .background(
                     Brush.radialGradient(
                         listOf(
-                            Color(0x88FFD35A),
-                            Color(0x36FFCC00),
+                            palette.auroraPrimary.copy(alpha = (palette.auroraPrimary.alpha * 2.2f).coerceAtMost(0.55f)),
+                            palette.auroraPrimary,
                             Color.Transparent,
                         ),
                     ),
                     CircleShape,
                 ),
         )
-        // Cool sea-glass left mid orb
+        // Secondary ambient left mid orb
         Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
@@ -181,15 +194,15 @@ fun ChitAmbientBackdrop(modifier: Modifier = Modifier) {
                 .background(
                     Brush.radialGradient(
                         listOf(
-                            Color(0x5282BCE3),
-                            Color(0x1E74B3DB),
+                            palette.auroraSecondary.copy(alpha = (palette.auroraSecondary.alpha * 2.1f).coerceAtMost(0.45f)),
+                            palette.auroraSecondary,
                             Color.Transparent,
                         ),
                     ),
                     CircleShape,
                 ),
         )
-        // Warm honey lower-right bloom
+        // Warm highlight lower-right bloom
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -198,15 +211,15 @@ fun ChitAmbientBackdrop(modifier: Modifier = Modifier) {
                 .background(
                     Brush.radialGradient(
                         listOf(
-                            Color(0x66FFDC73),
-                            Color(0x22FFD24C),
+                            palette.auroraTertiary,
+                            palette.auroraPrimary.copy(alpha = palette.auroraPrimary.alpha * 0.7f),
                             Color.Transparent,
                         ),
                     ),
                     CircleShape,
                 ),
         )
-        // Soft slate-blue lower-left depth field
+        // Soft depth field lower-left
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -215,8 +228,8 @@ fun ChitAmbientBackdrop(modifier: Modifier = Modifier) {
                 .background(
                     Brush.radialGradient(
                         listOf(
-                            Color(0x429CC2EA),
-                            Color(0x169CC2EA),
+                            palette.auroraSecondary.copy(alpha = palette.auroraSecondary.alpha * 1.45f),
+                            palette.auroraSecondary.copy(alpha = palette.auroraSecondary.alpha * 0.45f),
                             Color.Transparent,
                         ),
                     ),
@@ -237,12 +250,12 @@ fun ChitAmbientBackdrop(modifier: Modifier = Modifier) {
             }
             drawPath(
                 path = curve1,
-                color = ChitAccentText.copy(alpha = 0.055f),
+                color = primaryCurveColor,
                 style = Stroke(width = 1.6.dp.toPx()),
             )
             drawPath(
                 path = curve2,
-                color = Color(0xFF5A8BB0).copy(alpha = 0.06f),
+                color = secondaryCurveColor,
                 style = Stroke(width = 1.6.dp.toPx()),
             )
         }
@@ -251,11 +264,19 @@ fun ChitAmbientBackdrop(modifier: Modifier = Modifier) {
 
 /**
  * WhatsApp-inspired doodle wallpaper reimagined in Chit Chai style:
- * warm chai-parchment base layered with subtle tilted vector doodles (steaming chai cups,
- * tea leaves, Stall awnings, branch nodes, speech bubbles, paper planes, and E2EE locks).
+ * theme-reactive parchment or dark obsidian base layered with tilted vector doodles.
  */
 @Composable
 fun ChitConversationWallpaper(modifier: Modifier = Modifier) {
+    val palette = LocalChitPalette.current
+    val warmInk = palette.wallpaperInkPrimary.copy(alpha = if (palette.isDark) 0.12f else 0.088f)
+    val darkInk = if (palette.isDark) {
+        Color(0xFFF5F4EF).copy(alpha = 0.062f)
+    } else {
+        Color(0xFF3E382E).copy(alpha = 0.068f)
+    }
+    val accentDot = palette.wallpaperInkSecondary.copy(alpha = if (palette.isDark) 0.14f else 0.085f)
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -263,14 +284,14 @@ fun ChitConversationWallpaper(modifier: Modifier = Modifier) {
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xFFFAF5EA),
-                        Color(0xFFF5EFE1),
-                        Color(0xFFF8F3E6),
+                        palette.wallpaperBgTop,
+                        palette.wallpaperBgBottom,
+                        palette.wallpaperBgTop,
                     ),
                 ),
             ),
     ) {
-        // Gentle warm golden chai glow & soft mist bloom underneath doodles
+        // Gentle theme accent glow & soft mist bloom underneath doodles
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -278,7 +299,10 @@ fun ChitConversationWallpaper(modifier: Modifier = Modifier) {
                 .size(280.dp)
                 .background(
                     Brush.radialGradient(
-                        listOf(Color(0x36FFD86B), Color.Transparent),
+                        listOf(
+                            palette.auroraPrimary.copy(alpha = if (palette.isDark) 0.20f else 0.24f),
+                            Color.Transparent,
+                        ),
                     ),
                     CircleShape,
                 ),
@@ -290,7 +314,10 @@ fun ChitConversationWallpaper(modifier: Modifier = Modifier) {
                 .size(270.dp)
                 .background(
                     Brush.radialGradient(
-                        listOf(Color(0x288DC2E6), Color.Transparent),
+                        listOf(
+                            palette.auroraSecondary.copy(alpha = if (palette.isDark) 0.16f else 0.18f),
+                            Color.Transparent,
+                        ),
                     ),
                     CircleShape,
                 ),
@@ -300,9 +327,6 @@ fun ChitConversationWallpaper(modifier: Modifier = Modifier) {
             val tileSize = 210.dp.toPx()
             val u = 1.dp.toPx()
             val strokeWidth = 1.35.dp.toPx()
-            val warmInk = Color(0xFF7A5A00).copy(alpha = 0.085f)
-            val darkInk = Color(0xFF3E382E).copy(alpha = 0.068f)
-            val accentDot = Color(0xFF8A6500).copy(alpha = 0.075f)
 
             val cols = (size.width / tileSize).toInt() + 2
             val rows = (size.height / tileSize).toInt() + 2
@@ -538,6 +562,7 @@ private fun DrawScope.drawSparkleDoodle(u: Float, color: Color, sw: Float) {
  * Clear, refractive Liquid Glass surface using [LiquidState].
  * IMPORTANT: Never apply to a descendant of a `.liquefiable(liquidState)` using the same instance.
  */
+@Composable
 fun Modifier.chitLiquidGlass(
     liquidState: LiquidState?,
     shape: Shape = RoundedCornerShape(24.dp),
@@ -548,27 +573,47 @@ fun Modifier.chitLiquidGlass(
     dispersion: Float = 0.045f,
     saturation: Float = 1.20f,
     contrast: Float = 1.04f,
-    baseColor: Color = Color.White.copy(alpha = 0.16f),
-    tintColor: Color = Color.White.copy(alpha = 0.10f),
+    baseColor: Color = Color.Unspecified,
+    tintColor: Color = Color.Unspecified,
     elevation: Dp = 12.dp,
     accentGlow: Boolean = false,
 ): Modifier {
-    val shadowColor = if (accentGlow) {
-        ChitAccent.copy(alpha = 0.26f)
+    val palette = LocalChitPalette.current
+    val resolvedBase = if (baseColor != Color.Unspecified) {
+        baseColor
+    } else if (palette.isDark) {
+        palette.surfaceElevated.copy(alpha = 0.44f)
     } else {
-        Color.Black.copy(alpha = 0.14f)
+        Color.White.copy(alpha = 0.16f)
+    }
+    val resolvedTint = if (tintColor != Color.Unspecified) {
+        tintColor
+    } else if (palette.isDark) {
+        palette.surfaceElevated.copy(alpha = 0.22f)
+    } else {
+        Color.White.copy(alpha = 0.10f)
+    }
+    val fallbackBg = if (palette.isDark) {
+        palette.surface.copy(alpha = 0.90f)
+    } else {
+        Color.White.copy(alpha = 0.82f)
+    }
+    val shadowColor = if (accentGlow) {
+        palette.accent.copy(alpha = if (palette.isDark) 0.34f else 0.26f)
+    } else {
+        palette.glassShadowNeutral
     }
     val rimColors = if (accentGlow) {
         listOf(
-            Color.White.copy(alpha = 0.98f),
-            Color(0xAAFFE066),
-            Color.White.copy(alpha = 0.78f),
+            palette.glassRimBright,
+            palette.accent.copy(alpha = if (palette.isDark) 0.72f else 0.66f),
+            palette.glassRimSoft,
         )
     } else {
         listOf(
-            Color.White.copy(alpha = 0.98f),
-            Color.White.copy(alpha = 0.26f),
-            Color.White.copy(alpha = 0.80f),
+            palette.glassRimBright,
+            palette.glassRimSoft,
+            palette.glassBorderNeutral,
         )
     }
 
@@ -581,7 +626,7 @@ fun Modifier.chitLiquidGlass(
             spotColor = shadowColor,
         )
         .background(
-            color = if (liquidState != null) baseColor else Color.White.copy(alpha = 0.82f),
+            color = if (liquidState != null) resolvedBase else fallbackBg,
             shape = shape,
         )
 
@@ -595,7 +640,7 @@ fun Modifier.chitLiquidGlass(
             this.dispersion = dispersion
             this.saturation = saturation
             this.contrast = contrast
-            this.tint = tintColor
+            this.tint = resolvedTint
         }
     } else {
         base
@@ -613,30 +658,47 @@ fun Modifier.chitLiquidGlass(
 /**
  * Circular or pill Liquid Glass control with stronger lens curvature and chromatic edge dispersion.
  */
+@Composable
 fun Modifier.chitLiquidOrb(
     liquidState: LiquidState?,
     shape: Shape = CircleShape,
     accentTint: Boolean = false,
     elevation: Dp = 12.dp,
-): Modifier = chitLiquidGlass(
-    liquidState = liquidState,
-    shape = shape,
-    frost = 7.dp,
-    refraction = 0.38f,
-    curve = 0.25f,
-    edge = 0.042f,
-    dispersion = 0.055f,
-    saturation = 1.22f,
-    contrast = 1.05f,
-    baseColor = if (accentTint) Color(0x82FFCC00) else Color.White.copy(alpha = 0.18f),
-    tintColor = if (accentTint) ChitAccent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.10f),
-    elevation = elevation,
-    accentGlow = accentTint,
-)
+): Modifier {
+    val palette = LocalChitPalette.current
+    return chitLiquidGlass(
+        liquidState = liquidState,
+        shape = shape,
+        frost = 7.dp,
+        refraction = 0.38f,
+        curve = 0.25f,
+        edge = 0.042f,
+        dispersion = 0.055f,
+        saturation = 1.22f,
+        contrast = 1.05f,
+        baseColor = if (accentTint) {
+            palette.accent.copy(alpha = if (palette.isDark) 0.44f else 0.52f)
+        } else if (palette.isDark) {
+            palette.surfaceElevated.copy(alpha = 0.46f)
+        } else {
+            Color.White.copy(alpha = 0.18f)
+        },
+        tintColor = if (accentTint) {
+            palette.accent.copy(alpha = 0.24f)
+        } else if (palette.isDark) {
+            palette.surfaceElevated.copy(alpha = 0.18f)
+        } else {
+            Color.White.copy(alpha = 0.10f)
+        },
+        elevation = elevation,
+        accentGlow = accentTint,
+    )
+}
 
 /**
  * High-framerate translucent frosted glass for scrolling cards, pills, and bubbles.
  */
+@Composable
 fun Modifier.chitFrostedGlass(
     shape: Shape = RoundedCornerShape(20.dp),
     highlighted: Boolean = false,
@@ -644,26 +706,27 @@ fun Modifier.chitFrostedGlass(
     elevation: Dp = 5.dp,
     borderWidth: Dp = 1.dp,
 ): Modifier {
+    val palette = LocalChitPalette.current
     val fillBrush = when {
         accentFill -> Brush.verticalGradient(
             listOf(
-                Color(0xDCFFE169),
-                Color(0xC8FFCC00),
-                Color(0xD6FFD94A),
+                palette.glassAccentTop,
+                palette.accent.copy(alpha = if (palette.isDark) 0.88f else 0.82f),
+                palette.glassAccentBottom,
             ),
         )
         highlighted -> Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.74f),
-                Color(0xB8FFF8DE),
-                Color.White.copy(alpha = 0.66f),
+                palette.glassFrostedTop,
+                palette.accentMuted.copy(alpha = if (palette.isDark) 0.26f else 0.32f),
+                palette.glassFrostedBottom,
             ),
         )
         else -> Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.66f),
-                Color.White.copy(alpha = 0.44f),
-                Color.White.copy(alpha = 0.58f),
+                palette.glassFrostedTop,
+                palette.glassFrostedBottom,
+                palette.glassFrostedTop.copy(alpha = (palette.glassFrostedTop.alpha * 0.92f).coerceIn(0f, 1f)),
             ),
         )
     }
@@ -671,31 +734,31 @@ fun Modifier.chitFrostedGlass(
     val borderBrush = when {
         accentFill -> Brush.linearGradient(
             listOf(
-                Color.White.copy(alpha = 0.96f),
-                Color(0xB3FFCC00),
-                Color.White.copy(alpha = 0.74f),
+                palette.glassRimBright,
+                palette.accent.copy(alpha = 0.72f),
+                palette.glassBorderNeutral,
             ),
         )
         highlighted -> Brush.linearGradient(
             listOf(
-                Color.White.copy(alpha = 0.98f),
-                ChitAccent.copy(alpha = 0.78f),
-                Color.White.copy(alpha = 0.84f),
+                palette.glassRimBright,
+                palette.accent.copy(alpha = 0.78f),
+                palette.glassRimBright,
             ),
         )
         else -> Brush.linearGradient(
             listOf(
-                Color.White.copy(alpha = 0.96f),
-                Color.White.copy(alpha = 0.34f),
-                Color.White.copy(alpha = 0.76f),
+                palette.glassRimBright,
+                palette.glassRimSoft,
+                palette.glassBorderNeutral,
             ),
         )
     }
 
     val shadowColor = if (accentFill || highlighted) {
-        ChitAccent.copy(alpha = 0.20f)
+        palette.accent.copy(alpha = if (palette.isDark) 0.28f else 0.20f)
     } else {
-        Color.Black.copy(alpha = 0.09f)
+        palette.glassShadowNeutral
     }
 
     return this
@@ -712,26 +775,32 @@ fun Modifier.chitFrostedGlass(
         .specularGlassRim()
 }
 
-private fun Modifier.specularGlassRim(): Modifier = drawWithCache {
-    val line = 1.dp.toPx()
-    val highlightBrush = Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = 0.55f),
-            Color.White.copy(alpha = 0.08f),
-            Color.Transparent,
-        ),
-        startY = 0f,
-        endY = size.height * 0.50f,
-    )
-    onDrawWithContent {
-        drawContent()
-        drawRoundRect(
-            brush = highlightBrush,
-            topLeft = Offset(line, line),
-            size = Size((size.width - line * 2f).coerceAtLeast(0f), (size.height * 0.48f).coerceAtLeast(0f)),
-            cornerRadius = CornerRadius(size.height * 0.25f),
-            style = Stroke(width = line),
+@Composable
+private fun Modifier.specularGlassRim(): Modifier {
+    val palette = LocalChitPalette.current
+    val rimTop = if (palette.isDark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.55f)
+    val rimMid = if (palette.isDark) Color.White.copy(alpha = 0.04f) else Color.White.copy(alpha = 0.08f)
+    return drawWithCache {
+        val line = 1.dp.toPx()
+        val highlightBrush = Brush.verticalGradient(
+            colors = listOf(
+                rimTop,
+                rimMid,
+                Color.Transparent,
+            ),
+            startY = 0f,
+            endY = size.height * 0.50f,
         )
+        onDrawWithContent {
+            drawContent()
+            drawRoundRect(
+                brush = highlightBrush,
+                topLeft = Offset(line, line),
+                size = Size((size.width - line * 2f).coerceAtLeast(0f), (size.height * 0.48f).coerceAtLeast(0f)),
+                cornerRadius = CornerRadius(size.height * 0.25f),
+                style = Stroke(width = line),
+            )
+        }
     }
 }
 
@@ -899,13 +968,17 @@ fun ChitLiquidProfileActionPill(
             label = "profileModeSelectorOffset",
         )
 
+        val palette = LocalChitPalette.current
         Box(
             modifier = Modifier
                 .padding(start = 3.dp)
                 .width(segmentWidth * 2)
                 .height(36.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.24f), CircleShape),
+                .background(
+                    if (palette.isDark) palette.surface.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.24f),
+                    CircleShape,
+                ),
             contentAlignment = Alignment.CenterStart,
         ) {
             Box(
@@ -922,7 +995,7 @@ fun ChitLiquidProfileActionPill(
                     )
                     .then(
                         if (showAnonymousProfile) {
-                            Modifier.background(Color(0xD8141311), CircleShape)
+                            Modifier.background(palette.scrimDark, CircleShape)
                         } else {
                             Modifier
                         },
@@ -946,7 +1019,7 @@ fun ChitLiquidProfileActionPill(
                             fontSize = 11.5.sp,
                             fontWeight = if (!showAnonymousProfile) FontWeight.Bold else FontWeight.Medium,
                         ),
-                        color = if (!showAnonymousProfile) ChitTextPrimary else ChitTextSecondary,
+                        color = if (!showAnonymousProfile) ChitOnAccent else ChitTextSecondary,
                         maxLines = 1,
                     )
                 }
@@ -1025,7 +1098,11 @@ private fun ChitLiquidExpandingShell(
                 curve = if (expanded) 0.20f else 0.24f,
                 edge = 0.038f,
                 dispersion = 0.048f,
-                baseColor = Color.White.copy(alpha = if (expanded) 0.24f else 0.16f),
+                baseColor = if (LocalChitPalette.current.isDark) {
+                    LocalChitPalette.current.surfaceElevated.copy(alpha = if (expanded) 0.72f else 0.56f)
+                } else {
+                    Color.White.copy(alpha = if (expanded) 0.24f else 0.16f)
+                },
                 elevation = if (expanded) 18.dp else 12.dp,
             )
             .clip(shape)
@@ -1100,7 +1177,7 @@ private fun ChitLiquidExpandingShell(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 4.dp)
                         .height(1.dp)
-                        .background(Color.White.copy(alpha = 0.56f)),
+                        .background(LocalChitPalette.current.borderSubtle),
                 )
                 actions.forEach { action ->
                     Row(

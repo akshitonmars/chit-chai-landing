@@ -84,8 +84,10 @@ import com.chitchai.app.ui.theme.ChitBorderSubtle
 import com.chitchai.app.ui.theme.ChitGlassIconButton
 import com.chitchai.app.ui.theme.ChitGlassMenuAction
 import com.chitchai.app.ui.theme.ChitLiquidExpandingActionPill
+import com.chitchai.app.ui.theme.ChitOnAccent
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
+import com.chitchai.app.ui.theme.LocalChitPalette
 import com.chitchai.app.ui.theme.chitFrostedGlass
 import com.chitchai.app.ui.theme.chitLiquidGlass
 import io.github.fletchmckee.liquid.LiquidState
@@ -691,7 +693,7 @@ private fun FloatingStallCard(
                             Text(
                                 text = if (isJoined) "Joined" else "Join",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (isJoined) ChitTextPrimary else ChitAccentText,
+                                color = if (isJoined) ChitOnAccent else ChitAccentText,
                             )
                         }
                     }
@@ -707,7 +709,7 @@ private fun FloatingStallCard(
                         Text(
                             text = if (stall.isRoot) "Root" else "Branch",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (selected) ChitTextPrimary else ChitAccentText,
+                            color = if (selected) ChitOnAccent else ChitAccentText,
                         )
                     }
                 }
@@ -762,14 +764,15 @@ private fun FixedFullWidthStallRow(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val palette = LocalChitPalette.current
     Column(
         modifier = modifier
             .fillMaxWidth()
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.62f),
-                        Color.White.copy(alpha = 0.50f),
+                        palette.rowFillTop,
+                        palette.rowFillBottom,
                     ),
                 ),
             )

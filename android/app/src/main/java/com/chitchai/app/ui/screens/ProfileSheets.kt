@@ -69,9 +69,11 @@ import com.chitchai.app.ui.theme.ChitBorderStrong
 import com.chitchai.app.ui.theme.ChitBorderSubtle
 import com.chitchai.app.ui.theme.ChitDanger
 import com.chitchai.app.ui.theme.ChitGlassCanvas
+import com.chitchai.app.ui.theme.ChitOnAccent
 import com.chitchai.app.ui.theme.ChitSuccess
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
+import com.chitchai.app.ui.theme.LocalChitPalette
 import com.chitchai.app.ui.theme.chitFrostedGlass
 import kotlinx.coroutines.launch
 
@@ -265,6 +267,7 @@ internal fun ProfileEditModalSheet(
     var saving by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf("") }
 
+    val palette = LocalChitPalette.current
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = ChitTextPrimary,
         unfocusedBorderColor = ChitBorderStrong,
@@ -273,8 +276,8 @@ internal fun ProfileEditModalSheet(
         focusedTextColor = ChitTextPrimary,
         unfocusedTextColor = ChitTextPrimary,
         cursorColor = ChitTextPrimary,
-        focusedContainerColor = Color.White,
-        unfocusedContainerColor = Color.White.copy(alpha = 0.80f),
+        focusedContainerColor = palette.inputFocused,
+        unfocusedContainerColor = palette.inputUnfocused,
     )
 
     ModalBottomSheet(
@@ -544,13 +547,13 @@ internal fun ProfileEditModalSheet(
                 enabled = !saving,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = ChitAccent, contentColor = ChitTextPrimary),
+                colors = ButtonDefaults.buttonColors(containerColor = ChitAccent, contentColor = ChitOnAccent),
                 contentPadding = PaddingValues(vertical = 15.dp),
             ) {
                 if (saving) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
-                        color = ChitTextPrimary,
+                        color = ChitOnAccent,
                         strokeWidth = 2.dp,
                     )
                     Spacer(modifier = Modifier.width(8.dp))

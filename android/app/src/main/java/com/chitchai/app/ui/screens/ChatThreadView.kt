@@ -138,9 +138,11 @@ import com.chitchai.app.ui.theme.ChitConversationWallpaper
 import com.chitchai.app.ui.theme.ChitDanger
 import com.chitchai.app.ui.theme.ChitGlassIconButton
 import com.chitchai.app.ui.theme.ChitGlassPanel
+import com.chitchai.app.ui.theme.ChitOnAccent
 import com.chitchai.app.ui.theme.ChitSuccess
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
+import com.chitchai.app.ui.theme.LocalChitPalette
 import com.chitchai.app.ui.theme.chitFrostedGlass
 import com.chitchai.app.ui.theme.chitLiquidGlass
 import io.github.fletchmckee.liquid.liquefiable
@@ -933,7 +935,7 @@ internal fun ChatThreadScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
-                    color = Color(0xECFFF5F5),
+                    color = LocalChitPalette.current.errorBannerBg,
                     border = BorderStroke(1.dp, ChitDanger.copy(alpha = 0.28f)),
                 ) {
                     Text(
@@ -1210,7 +1212,7 @@ internal fun ChatThreadScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.Send,
                         contentDescription = "Send message",
-                        tint = if (canSend) ChitTextPrimary else ChitTextSecondary.copy(alpha = 0.48f),
+                        tint = if (canSend) ChitOnAccent else ChitTextSecondary.copy(alpha = 0.48f),
                         modifier = Modifier.size(21.dp),
                     )
                 }
@@ -1290,12 +1292,13 @@ private fun SecureAttachmentThumbnail(
         }
     }
 
+    val palette = LocalChitPalette.current
     Box(
         modifier = Modifier
             .size(sizeDp.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.7f))
-            .border(1.dp, Color.White, RoundedCornerShape(12.dp)),
+            .background(palette.pillNeutralFill)
+            .border(1.dp, palette.glassBorderNeutral, RoundedCornerShape(12.dp)),
         contentAlignment = Alignment.Center,
     ) {
         val bmp = bitmap
@@ -1534,140 +1537,143 @@ private fun MessageBubble(
                 onLongClick = onCopy,
             ),
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (attachment != null) {
-                    val thumb = decryptedThumb
-                    if (attachment.kind == LocalMediaKind.IMAGE && thumb != null) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 120.dp, max = 210.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .border(1.dp, Color.White.copy(alpha = 0.72f), RoundedCornerShape(14.dp))
-                                .clickable { onOpenAttachment(attachment) },
-                        ) {
-                            Image(
-                                bitmap = thumb.asImageBitmap(),
-                                contentDescription = attachment.label,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(6.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xAA0D0D0D))
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Lock,
-                                    contentDescription = null,
-                                    tint = ChitAccent,
-                                    modifier = Modifier.size(11.dp),
-                                )
-                                Text(
-                                    text = "E2EE · Zero server storage",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                                    color = Color.White,
-                                )
-                            }
-                        }
-                    } else {
+        val palette = LocalChitPalette.current
+        val bubblePrimaryText = if (isMine) ChitOnAccent else ChitTextPrimary
+        val bubbleMetaTint = if (isMine) ChitOnAccent.copy(alpha = 0.72f) else ChitTextSecondary.copy(alpha = 0.72f)
+        Column(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (attachment != null) {
+                val thumb = decryptedThumb
+                if (attachment.kind == LocalMediaKind.IMAGE && thumb != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 120.dp, max = 210.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .border(1.dp, palette.glassBorderNeutral, RoundedCornerShape(14.dp))
+                            .clickable { onOpenAttachment(attachment) },
+                    ) {
+                        Image(
+                            bitmap = thumb.asImageBitmap(),
+                            contentDescription = attachment.label,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                         Row(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(13.dp))
-                                .background(Color.White.copy(alpha = 0.56f))
-                                .border(1.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(13.dp))
-                                .clickable { onOpenAttachment(attachment) }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                .align(Alignment.BottomStart)
+                                .padding(6.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xAA0D0D0D))
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Icon(
-                                imageVector = when (attachment.kind) {
-                                    LocalMediaKind.IMAGE -> Icons.Rounded.PhotoLibrary
-                                    LocalMediaKind.VIDEO -> Icons.Rounded.Videocam
-                                    LocalMediaKind.DOCUMENT -> Icons.Rounded.Description
-                                },
+                                imageVector = Icons.Rounded.Lock,
                                 contentDescription = null,
-                                tint = ChitAccentText,
-                                modifier = Modifier.size(20.dp),
+                                tint = ChitAccent,
+                                modifier = Modifier.size(11.dp),
                             )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = attachment.label,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = ChitTextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = "${SecureMediaVault.formatSize(attachment.sizeBytes)} · Encrypted on device",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                    color = ChitTextSecondary,
-                                )
-                            }
+                            Text(
+                                text = "E2EE · Zero server storage",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                color = Color.White,
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(palette.surface.copy(alpha = 0.84f))
+                            .border(1.dp, palette.glassBorderNeutral, RoundedCornerShape(13.dp))
+                            .clickable { onOpenAttachment(attachment) }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = when (attachment.kind) {
+                                LocalMediaKind.IMAGE -> Icons.Rounded.PhotoLibrary
+                                LocalMediaKind.VIDEO -> Icons.Rounded.Videocam
+                                LocalMediaKind.DOCUMENT -> Icons.Rounded.Description
+                            },
+                            contentDescription = null,
+                            tint = ChitAccentText,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = attachment.label,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = ChitTextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${SecureMediaVault.formatSize(attachment.sizeBytes)} · Encrypted on device",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = ChitTextSecondary,
+                            )
                         }
                     }
                 }
+            }
 
-                if (message.body.isNotBlank()) {
+            if (message.body.isNotBlank()) {
+                Text(
+                    text = message.body,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp, lineHeight = 20.sp),
+                    color = bubblePrimaryText,
+                )
+            }
+
+            Row(
+                modifier = Modifier.align(Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                val timeLabel = ChatTimeFormatter.formatMessageTime(
+                    isoTimestamp = message.createdAt,
+                    nowInstant = nowInstant,
+                )
+                if (timeLabel.isNotBlank()) {
                     Text(
-                        text = message.body,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp, lineHeight = 20.sp),
-                        color = ChitTextPrimary,
+                        text = timeLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                        color = bubbleMetaTint,
                     )
                 }
-
-                Row(
-                    modifier = Modifier.align(Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    val timeLabel = ChatTimeFormatter.formatMessageTime(
-                        isoTimestamp = message.createdAt,
-                        nowInstant = nowInstant,
-                    )
-                    if (timeLabel.isNotBlank()) {
-                        Text(
-                            text = timeLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                            color = ChitTextPrimary.copy(alpha = if (isMine) 0.68f else 0.56f),
-                        )
-                    }
-                    if (isMine) {
-                        when (message.deliveryStatus) {
-                            MessageDeliveryStatus.SENDING -> {
-                                Icon(
-                                    imageVector = Icons.Rounded.Schedule,
-                                    contentDescription = "Sending",
-                                    tint = ChitTextPrimary.copy(alpha = 0.55f),
-                                    modifier = Modifier.size(13.dp),
-                                )
-                            }
-                            MessageDeliveryStatus.SENT -> {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = "Sent",
-                                    tint = ChitTextPrimary.copy(alpha = 0.72f),
-                                    modifier = Modifier.size(14.dp),
-                                )
-                            }
-                            MessageDeliveryStatus.READ -> {
-                                Icon(
-                                    imageVector = Icons.Rounded.DoneAll,
-                                    contentDescription = "Read",
-                                    tint = ChitSuccess,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                            }
+                if (isMine) {
+                    when (message.deliveryStatus) {
+                        MessageDeliveryStatus.SENDING -> {
+                            Icon(
+                                imageVector = Icons.Rounded.Schedule,
+                                contentDescription = "Sending",
+                                tint = bubbleMetaTint,
+                                modifier = Modifier.size(13.dp),
+                            )
+                        }
+                        MessageDeliveryStatus.SENT -> {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "Sent",
+                                tint = bubbleMetaTint,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                        MessageDeliveryStatus.READ -> {
+                            Icon(
+                                imageVector = Icons.Rounded.DoneAll,
+                                contentDescription = "Read",
+                                tint = if (ChitOnAccent == Color.White) ChitOnAccent else ChitSuccess,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
                             MessageDeliveryStatus.FAILED -> {
                                 Icon(
                                     imageVector = Icons.Rounded.ErrorOutline,
@@ -1713,7 +1719,7 @@ internal fun UserAvatarBadge(
             )
             .clip(CircleShape)
             .background(bgColor)
-            .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape),
+            .border(1.5.dp, LocalChitPalette.current.glassBorderNeutral, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         if (remoteBitmap != null) {
@@ -1740,12 +1746,12 @@ internal fun UserAvatarBadge(
 internal fun parseAvatarHexColor(rawHex: String): Color {
     val clean = rawHex.trim()
     return runCatching { Color(android.graphics.Color.parseColor(clean)) }
-        .getOrDefault(ChitAccent)
+        .getOrDefault(Color(0xFFFFCC00))
 }
 
 internal fun contrastingAvatarForeground(bg: Color): Color {
     val luminance = 0.299f * bg.red + 0.587f * bg.green + 0.114f * bg.blue
-    return if (luminance > 0.62f) ChitTextPrimary else Color.White
+    return if (luminance > 0.62f) Color(0xFF0D0D0D) else Color.White
 }
 
 internal fun mergeServerMessages(

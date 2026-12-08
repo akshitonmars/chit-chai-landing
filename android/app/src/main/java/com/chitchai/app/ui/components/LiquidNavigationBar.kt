@@ -62,8 +62,9 @@ import com.chitchai.app.data.UserProfile
 import com.chitchai.app.data.rememberProfileSlotBitmap
 import com.chitchai.app.ui.theme.ChitAccent
 import com.chitchai.app.ui.theme.ChitAccentText
-import com.chitchai.app.ui.theme.ChitTextPrimary
+import com.chitchai.app.ui.theme.ChitOnAccent
 import com.chitchai.app.ui.theme.ChitTextSecondary
+import com.chitchai.app.ui.theme.LocalChitPalette
 import io.github.fletchmckee.liquid.LiquidState
 import io.github.fletchmckee.liquid.liquid
 import kotlin.math.abs
@@ -113,6 +114,7 @@ internal fun ChitChaiBottomBar(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val palette = LocalChitPalette.current
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
@@ -121,10 +123,13 @@ internal fun ChitChaiBottomBar(
                     elevation = 14.dp,
                     shape = CircleShape,
                     clip = false,
-                    ambientColor = Color.Black.copy(alpha = 0.10f),
-                    spotColor = Color.Black.copy(alpha = 0.16f),
+                    ambientColor = palette.glassShadowNeutral.copy(alpha = palette.glassShadowNeutral.alpha * 0.65f),
+                    spotColor = palette.glassShadowNeutral,
                 )
-                .background(Color.White.copy(alpha = 0.22f), CircleShape)
+                .background(
+                    if (palette.isDark) palette.surfaceElevated.copy(alpha = 0.56f) else Color.White.copy(alpha = 0.22f),
+                    CircleShape,
+                )
                 .liquid(liquidState) {
                     shape = CircleShape
                     frost = 12.dp
@@ -133,14 +138,14 @@ internal fun ChitChaiBottomBar(
                     edge = 0.028f
                     dispersion = 0.025f
                     saturation = 1.16f
-                    tint = Color.White.copy(alpha = 0.12f)
+                    tint = if (palette.isDark) palette.surfaceElevated.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.12f)
                 }
                 .border(
                     brush = Brush.linearGradient(
                         listOf(
-                            Color.White.copy(alpha = 0.96f),
-                            Color.White.copy(alpha = 0.30f),
-                            Color.White.copy(alpha = 0.76f),
+                            palette.glassRimBright,
+                            palette.glassRimSoft,
+                            palette.glassBorderNeutral,
                         ),
                     ),
                     width = 1.dp,
@@ -171,10 +176,13 @@ internal fun ChitChaiBottomBar(
                         shape = CircleShape
                         clip = false
                         shadowElevation = (2.5f + lensTravel * 2f).dp.toPx()
-                        ambientShadowColor = Color.Black.copy(alpha = 0.10f)
-                        spotShadowColor = Color.Black.copy(alpha = 0.16f)
+                        ambientShadowColor = palette.glassShadowNeutral.copy(alpha = palette.glassShadowNeutral.alpha * 0.65f)
+                        spotShadowColor = palette.glassShadowNeutral
                     }
-                    .background(Color.White.copy(alpha = 0.14f), CircleShape)
+                    .background(
+                        if (palette.isDark) palette.surfaceElevated.copy(alpha = 0.36f) else Color.White.copy(alpha = 0.14f),
+                        CircleShape,
+                    )
                     .liquid(liquidState) {
                         shape = CircleShape
                         frost = 0.dp
@@ -184,7 +192,7 @@ internal fun ChitChaiBottomBar(
                         dispersion = 0.045f + 0.06f * lensTravel
                         saturation = 1.18f
                         contrast = 1.04f
-                        tint = ChitAccent.copy(alpha = 0.06f)
+                        tint = ChitAccent.copy(alpha = if (palette.isDark) 0.12f else 0.06f)
                     }
                     .liquidLensHighlight(),
             )
@@ -244,7 +252,7 @@ internal fun ChitChaiBottomBar(
                                         .offset(x = 7.dp, y = (-3).dp)
                                         .clip(CircleShape)
                                         .background(ChitAccent)
-                                        .border(1.dp, Color.White, CircleShape)
+                                        .border(1.dp, palette.background, CircleShape)
                                         .padding(horizontal = 4.dp, vertical = 0.5.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -254,7 +262,7 @@ internal fun ChitChaiBottomBar(
                                             fontSize = 8.5.sp,
                                             fontWeight = FontWeight.Bold,
                                         ),
-                                        color = ChitTextPrimary,
+                                        color = ChitOnAccent,
                                     )
                                 }
                             }
@@ -279,7 +287,13 @@ internal fun ChitChaiBottomBar(
             slot = ProfileMediaSlot.PUBLIC_AVATAR,
             remoteUrl = profile?.avatarUrl.orEmpty(),
         )
-        val innerPhotoRingColor = if (profileIsOpen) ChitAccent else Color.White.copy(alpha = 0.92f)
+        val innerPhotoRingColor = if (profileIsOpen) {
+            ChitAccent
+        } else if (palette.isDark) {
+            Color.White.copy(alpha = 0.42f)
+        } else {
+            Color.White.copy(alpha = 0.92f)
+        }
         val innerPhotoRingWidth = if (profileIsOpen) 2.dp else 1.2.dp
 
         Box(
@@ -289,10 +303,13 @@ internal fun ChitChaiBottomBar(
                     elevation = if (profileIsOpen) 15.dp else 11.dp,
                     shape = CircleShape,
                     clip = false,
-                    ambientColor = Color.Black.copy(alpha = 0.10f),
-                    spotColor = Color.Black.copy(alpha = 0.16f),
+                    ambientColor = palette.glassShadowNeutral.copy(alpha = palette.glassShadowNeutral.alpha * 0.65f),
+                    spotColor = palette.glassShadowNeutral,
                 )
-                .background(Color.White.copy(alpha = 0.20f), CircleShape)
+                .background(
+                    if (palette.isDark) palette.surfaceElevated.copy(alpha = 0.56f) else Color.White.copy(alpha = 0.20f),
+                    CircleShape,
+                )
                 .liquid(liquidState) {
                     shape = CircleShape
                     frost = 9.dp
@@ -301,9 +318,15 @@ internal fun ChitChaiBottomBar(
                     edge = 0.040f
                     dispersion = 0.055f
                     saturation = 1.18f
-                    tint = if (profileIsOpen) ChitAccent.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.10f)
+                    tint = if (profileIsOpen) {
+                        ChitAccent.copy(alpha = 0.16f)
+                    } else if (palette.isDark) {
+                        palette.surfaceElevated.copy(alpha = 0.18f)
+                    } else {
+                        Color.White.copy(alpha = 0.10f)
+                    }
                 }
-                .border(1.dp, Color.White.copy(alpha = 0.90f), CircleShape)
+                .border(1.dp, palette.glassBorderNeutral, CircleShape)
                 .clip(CircleShape)
                 .clickable {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -334,30 +357,38 @@ internal fun ChitChaiBottomBar(
     }
 }
 
-private fun Modifier.liquidLensHighlight(): Modifier = drawWithCache {
-    val line = 1.dp.toPx()
-    val rim = Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = 0.96f),
-            Color.White.copy(alpha = 0.22f),
-            Color.White.copy(alpha = 0.10f),
-            Color.White.copy(alpha = 0.76f),
-        ),
-    )
-    onDrawWithContent {
-        drawContent()
-        drawRoundRect(
-            brush = rim,
-            topLeft = Offset(line / 2f, line / 2f),
-            size = Size(size.width - line, size.height - line),
-            cornerRadius = CornerRadius(size.height / 2f),
-            style = Stroke(width = line),
+@Composable
+private fun Modifier.liquidLensHighlight(): Modifier {
+    val palette = LocalChitPalette.current
+    val rimBright = palette.glassRimBright
+    val rimSoft = palette.glassRimSoft
+    val rimBorder = palette.glassBorderNeutral
+    val highlightLineColor = if (palette.isDark) Color.White.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.80f)
+    return drawWithCache {
+        val line = 1.dp.toPx()
+        val rim = Brush.verticalGradient(
+            colors = listOf(
+                rimBright,
+                rimSoft,
+                rimSoft.copy(alpha = rimSoft.alpha * 0.45f),
+                rimBorder,
+            ),
         )
-        drawLine(
-            color = Color.White.copy(alpha = 0.80f),
-            start = Offset(size.width * 0.22f, line * 1.4f),
-            end = Offset(size.width * 0.78f, line * 1.4f),
-            strokeWidth = line,
-        )
+        onDrawWithContent {
+            drawContent()
+            drawRoundRect(
+                brush = rim,
+                topLeft = Offset(line / 2f, line / 2f),
+                size = Size(size.width - line, size.height - line),
+                cornerRadius = CornerRadius(size.height / 2f),
+                style = Stroke(width = line),
+            )
+            drawLine(
+                color = highlightLineColor,
+                start = Offset(size.width * 0.22f, line * 1.4f),
+                end = Offset(size.width * 0.78f, line * 1.4f),
+                strokeWidth = line,
+            )
+        }
     }
 }

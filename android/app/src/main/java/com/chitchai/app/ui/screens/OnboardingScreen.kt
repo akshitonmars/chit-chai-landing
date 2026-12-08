@@ -91,9 +91,11 @@ import com.chitchai.app.ui.theme.ChitBackground
 import com.chitchai.app.ui.theme.ChitBorderStrong
 import com.chitchai.app.ui.theme.ChitBorderSubtle
 import com.chitchai.app.ui.theme.ChitDanger
+import com.chitchai.app.ui.theme.ChitOnAccent
 import com.chitchai.app.ui.theme.ChitSuccess
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
+import com.chitchai.app.ui.theme.LocalChitPalette
 import io.github.fletchmckee.liquid.LiquidState
 import io.github.fletchmckee.liquid.liquid
 import io.github.fletchmckee.liquid.liquefiable
@@ -174,6 +176,7 @@ fun OnboardingScreen(
         }
     }
 
+    val palette = LocalChitPalette.current
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = ChitTextPrimary,
         unfocusedBorderColor = ChitBorderStrong,
@@ -182,8 +185,8 @@ fun OnboardingScreen(
         focusedTextColor = ChitTextPrimary,
         unfocusedTextColor = ChitTextPrimary,
         cursorColor = ChitTextPrimary,
-        focusedContainerColor = Color.White.copy(alpha = 0.24f),
-        unfocusedContainerColor = Color.White.copy(alpha = 0.24f),
+        focusedContainerColor = palette.inputFocused,
+        unfocusedContainerColor = palette.inputUnfocused,
     )
 
     fun submitIdentifier() {
@@ -527,6 +530,7 @@ fun OnboardingScreen(
         }
     }
 
+    val palette = LocalChitPalette.current
     Box(
         modifier = Modifier.fillMaxSize().background(ChitBackground),
     ) {
@@ -539,7 +543,11 @@ fun OnboardingScreen(
                     .size(260.dp)
                     .background(
                         Brush.radialGradient(
-                            listOf(Color(0x66FFD76A), Color(0x18FFD76A), Color.Transparent),
+                            listOf(
+                                palette.auroraPrimary.copy(alpha = (palette.auroraPrimary.alpha * 2.4f).coerceAtMost(0.55f)),
+                                palette.auroraPrimary,
+                                Color.Transparent,
+                            ),
                         ),
                         CircleShape,
                     ),
@@ -551,7 +559,11 @@ fun OnboardingScreen(
                     .size(230.dp)
                     .background(
                         Brush.radialGradient(
-                            listOf(Color(0x3387B8D9), Color(0x127AB1CE), Color.Transparent),
+                            listOf(
+                                palette.auroraSecondary.copy(alpha = (palette.auroraSecondary.alpha * 2.0f).coerceAtMost(0.45f)),
+                                palette.auroraSecondary,
+                                Color.Transparent,
+                            ),
                         ),
                         CircleShape,
                     ),
@@ -800,7 +812,7 @@ fun OnboardingScreen(
                                 )
                                 Surface(
                                     shape = RoundedCornerShape(15.dp),
-                                    color = if (enableBiometricOpt) ChitAccentMuted else Color.White.copy(alpha = 0.32f),
+                                    color = if (enableBiometricOpt) ChitAccentMuted else palette.surface.copy(alpha = 0.78f),
                                     border = BorderStroke(
                                         1.dp,
                                         if (enableBiometricOpt) ChitAccent else ChitBorderSubtle,
@@ -874,8 +886,8 @@ fun OnboardingScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(18.dp))
-                                        .background(Color.White.copy(alpha = 0.38f))
-                                        .border(1.dp, Color.White.copy(alpha = 0.72f), RoundedCornerShape(18.dp))
+                                        .background(palette.cardSurface)
+                                        .border(1.dp, palette.glassBorderNeutral, RoundedCornerShape(18.dp))
                                         .padding(14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -914,7 +926,7 @@ fun OnboardingScreen(
                                         },
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(15.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = ChitAccent, contentColor = ChitTextPrimary),
+                                        colors = ButtonDefaults.buttonColors(containerColor = ChitAccent, contentColor = ChitOnAccent),
                                         contentPadding = PaddingValues(vertical = 15.dp),
                                     ) {
                                         Icon(Icons.Rounded.Fingerprint, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -1040,10 +1052,14 @@ private fun AuthGlassPanel(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val palette = LocalChitPalette.current
     val shape = RoundedCornerShape(30.dp)
     Column(
         modifier = modifier
-            .background(Color.White.copy(alpha = 0.26f), shape)
+            .background(
+                if (palette.isDark) palette.surfaceElevated.copy(alpha = 0.56f) else Color.White.copy(alpha = 0.26f),
+                shape,
+            )
             .liquid(liquidState) {
                 this.shape = shape
                 frost = 8.dp
@@ -1053,14 +1069,14 @@ private fun AuthGlassPanel(
                 dispersion = 0.025f
                 saturation = 1.12f
                 contrast = 1.03f
-                tint = Color.White.copy(alpha = 0.09f)
+                tint = if (palette.isDark) palette.surfaceElevated.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.09f)
             }
             .border(
                 brush = Brush.linearGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.94f),
-                        Color.White.copy(alpha = 0.26f),
-                        Color.White.copy(alpha = 0.62f),
+                        palette.glassRimBright,
+                        palette.glassRimSoft,
+                        palette.glassBorderNeutral,
                     ),
                 ),
                 width = 1.dp,
@@ -1084,14 +1100,14 @@ private fun PrimaryAuthButton(
         shape = RoundedCornerShape(15.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = ChitAccent,
-            contentColor = ChitTextPrimary,
+            contentColor = ChitOnAccent,
         ),
         contentPadding = PaddingValues(vertical = 15.dp),
     ) {
         if (loading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(18.dp),
-                color = ChitTextPrimary,
+                color = ChitOnAccent,
                 strokeWidth = 2.dp,
             )
             Spacer(modifier = Modifier.width(9.dp))

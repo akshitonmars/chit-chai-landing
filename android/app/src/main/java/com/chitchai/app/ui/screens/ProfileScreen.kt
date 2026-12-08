@@ -99,6 +99,7 @@ import com.chitchai.app.ui.theme.ChitLiquidProfileActionPill
 import com.chitchai.app.ui.theme.ChitSuccess
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
+import com.chitchai.app.ui.theme.LocalChitPalette
 import com.chitchai.app.ui.theme.chitFrostedGlass
 import com.chitchai.app.ui.theme.chitLiquidGlass
 import io.github.fletchmckee.liquid.LiquidState
@@ -124,6 +125,7 @@ fun ProfileScreen(
     onOpenDiscoverStalls: () -> Unit = {},
     onProfileUpdated: (UserProfile) -> Unit,
     onSignOut: () -> Unit,
+    onPreviewSplash: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -239,6 +241,7 @@ fun ProfileScreen(
                 },
                 onRequestSignOut = { showSignOutDialog = true },
                 onBack = { showSettingsPage = false },
+                onPreviewSplash = onPreviewSplash,
             )
         } else {
             val profileLiquidState = rememberLiquidState()
@@ -275,8 +278,13 @@ fun ProfileScreen(
                 }
             }
 
+            val palette = LocalChitPalette.current
             val canvasColor by animateColorAsState(
-                targetValue = if (showingAnonymous) Color(0xFFF4F1E8) else ChitGlassCanvas,
+                targetValue = if (showingAnonymous) {
+                    if (palette.isDark) Color(0xFF090908) else Color(0xFFF4F1E8)
+                } else {
+                    ChitGlassCanvas
+                },
                 animationSpec = tween(260),
                 label = "profileSurfaceTone",
             )
@@ -428,7 +436,7 @@ fun ProfileScreen(
                                                 modifier = Modifier
                                                     .clip(CircleShape)
                                                     .background(
-                                                        if (hydratedProfile.anonymousEnabled) Color(0xFF141311) else Color(0x220D0D0D),
+                                                        if (hydratedProfile.anonymousEnabled) palette.scrimDark else palette.borderSubtle,
                                                     )
                                                     .padding(horizontal = 9.dp, vertical = 4.dp),
                                             ) {
@@ -973,11 +981,11 @@ private fun PublicProfileTabSection(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            Box(
+                                Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .border(0.9.dp, ChitBorderSubtle, CircleShape)
-                                    .background(Color.White.copy(alpha = 0.72f))
+                                    .background(palette.pillNeutralFill)
                                     .clickable { onToggleLeaveStall(stall.id) }
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
                             ) {

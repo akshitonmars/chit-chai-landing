@@ -116,8 +116,10 @@ import com.chitchai.app.ui.theme.ChitGlassAccentTop
 import com.chitchai.app.ui.theme.ChitGlassIconButton
 import com.chitchai.app.ui.theme.ChitGlassMenuAction
 import com.chitchai.app.ui.theme.ChitLiquidExpandingActionPill
+import com.chitchai.app.ui.theme.ChitOnAccent
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
+import com.chitchai.app.ui.theme.LocalChitPalette
 import com.chitchai.app.ui.theme.chitFrostedGlass
 import com.chitchai.app.ui.theme.chitLiquidGlass
 import io.github.fletchmckee.liquid.liquefiable
@@ -741,7 +743,7 @@ fun ChatScreen(
                                                 .padding(horizontal = 16.dp)
                                                 .padding(bottom = 12.dp),
                                             shape = RoundedCornerShape(16.dp),
-                                            color = Color(0xECFFF5F5),
+                                            color = LocalChitPalette.current.errorBannerBg,
                                             border = BorderStroke(1.dp, ChitDanger.copy(alpha = 0.28f)),
                                         ) {
                                             Row(
@@ -1105,7 +1107,7 @@ private fun ChatSearchPage(
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(16.dp),
-                            color = Color(0xECFFF5F5),
+                            color = LocalChitPalette.current.errorBannerBg,
                             border = BorderStroke(1.dp, ChitDanger.copy(alpha = 0.28f)),
                         ) {
                             Row(
@@ -1415,7 +1417,7 @@ private fun UserSearchResultRow(
                     Text(
                         text = if (hasExistingChat) "Open" else "Chat",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (hasExistingChat) ChitAccentText else ChitTextPrimary,
+                        color = if (hasExistingChat) ChitAccentText else ChitOnAccent,
                     )
                 }
             }
@@ -1524,6 +1526,7 @@ private fun FloatingUnreadConversationCard(
 
                     if (hasUnread) {
                         Spacer(modifier = Modifier.width(8.dp))
+                        val badgePalette = LocalChitPalette.current
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
@@ -1532,7 +1535,7 @@ private fun FloatingUnreadConversationCard(
                                         listOf(ChitGlassAccentTop, ChitGlassAccentBottom),
                                     ),
                                 )
-                                .border(1.dp, Color.White.copy(alpha = 0.88f), CircleShape)
+                                .border(1.dp, badgePalette.glassBorderNeutral, CircleShape)
                                 .padding(horizontal = 9.dp, vertical = 3.dp),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -1542,7 +1545,7 @@ private fun FloatingUnreadConversationCard(
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                 ),
-                                color = ChitTextPrimary,
+                                color = ChitOnAccent,
                             )
                         }
                     }
@@ -1568,14 +1571,15 @@ private fun FixedFullWidthReadConversationRow(
     onClick: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
+    val palette = LocalChitPalette.current
     Column(
         modifier = modifier
             .fillMaxWidth()
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.62f),
-                        Color.White.copy(alpha = 0.50f),
+                        palette.rowFillTop,
+                        palette.rowFillBottom,
                     ),
                 ),
             )

@@ -49,8 +49,11 @@ import com.chitchai.app.data.ChitChaiRepository
 import com.chitchai.app.ui.components.ChitCard
 import com.chitchai.app.ui.components.SectionEyebrow
 import com.chitchai.app.ui.theme.ChitAccentText
+import com.chitchai.app.ui.theme.ChitBorderSubtle
+import com.chitchai.app.ui.theme.ChitOnAccent
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
+import com.chitchai.app.ui.theme.LocalChitPalette
 import com.chitchai.app.ui.theme.chitFrostedGlass
 import io.github.fletchmckee.liquid.LiquidState
 import kotlin.math.roundToInt
@@ -110,13 +113,14 @@ fun DiscoverScreen(
             }
             Spacer(modifier = Modifier.height(12.dp))
 
+            val palette = LocalChitPalette.current
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(220.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(Color.White.copy(alpha = 0.62f))
-                    .border(1.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(16.dp)),
+                    .background(palette.surface.copy(alpha = 0.84f))
+                    .border(1.dp, ChitBorderSubtle, RoundedCornerShape(16.dp)),
             ) {
                 val widthPx = constraints.maxWidth.toFloat()
                 val heightPx = constraints.maxHeight.toFloat()
@@ -188,7 +192,7 @@ fun DiscoverScreen(
                             Icon(
                                 imageVector = Icons.Rounded.LocationOn,
                                 contentDescription = stall.name,
-                                tint = if (isSelected) ChitTextPrimary else ChitAccentText,
+                                tint = if (isSelected) ChitOnAccent else ChitAccentText,
                                 modifier = Modifier.size(14.dp),
                             )
                             Spacer(modifier = Modifier.width(3.dp))
@@ -198,7 +202,7 @@ fun DiscoverScreen(
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                 ),
-                                color = ChitTextPrimary,
+                                color = if (isSelected) ChitOnAccent else ChitTextPrimary,
                             )
                         }
                     }
@@ -275,7 +279,7 @@ fun DiscoverScreen(
                                     Text(
                                         text = if (isJoined) "Joined" else "Join",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = if (isJoined) ChitTextPrimary else ChitAccentText,
+                                        color = if (isJoined) ChitOnAccent else ChitAccentText,
                                     )
                                 }
                             } else {

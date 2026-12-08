@@ -34,10 +34,13 @@ import com.chitchai.app.data.UserProfile
 import com.chitchai.app.data.UserSession
 import com.chitchai.app.ui.theme.ChitAccent
 import com.chitchai.app.ui.theme.ChitAccentText
+import com.chitchai.app.ui.theme.ChitBorderStrong
 import com.chitchai.app.ui.theme.ChitDanger
+import com.chitchai.app.ui.theme.ChitOnAccent
 import com.chitchai.app.ui.theme.ChitSuccess
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
+import com.chitchai.app.ui.theme.LocalChitPalette
 import kotlinx.coroutines.launch
 
 @Composable
@@ -59,16 +62,17 @@ fun MinimalProfileForm(
     var saving by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf("") }
 
+    val palette = LocalChitPalette.current
     val colors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = ChitTextPrimary,
-        unfocusedBorderColor = Color.White.copy(alpha = 0.78f),
+        unfocusedBorderColor = ChitBorderStrong,
         focusedLabelColor = ChitTextSecondary,
         unfocusedLabelColor = ChitTextSecondary,
         focusedTextColor = ChitTextPrimary,
         unfocusedTextColor = ChitTextPrimary,
         cursorColor = ChitTextPrimary,
-        focusedContainerColor = Color.White.copy(alpha = 0.56f),
-        unfocusedContainerColor = Color.White.copy(alpha = 0.44f),
+        focusedContainerColor = palette.inputFocused,
+        unfocusedContainerColor = palette.inputUnfocused,
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -215,13 +219,13 @@ fun MinimalProfileForm(
             enabled = !saving,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = ChitAccent, contentColor = ChitTextPrimary),
+            colors = ButtonDefaults.buttonColors(containerColor = ChitAccent, contentColor = ChitOnAccent),
             contentPadding = PaddingValues(vertical = 14.dp),
         ) {
             if (saving) {
                 CircularProgressIndicator(
                     modifier = Modifier.height(18.dp).width(18.dp),
-                    color = ChitTextPrimary,
+                    color = ChitOnAccent,
                     strokeWidth = 2.dp,
                 )
                 Spacer(modifier = Modifier.width(8.dp))

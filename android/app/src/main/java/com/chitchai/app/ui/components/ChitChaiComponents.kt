@@ -199,7 +199,7 @@ fun ChitCard(
     modifier: Modifier = Modifier,
     liquidState: LiquidState? = null,
     highlighted: Boolean = false,
-    borderColor: Color = ChitBorderSubtle,
+    borderColor: Color = Color.Unspecified,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(22.dp)
@@ -222,7 +222,7 @@ fun ChitCard(
         modifier = cardModifier
             .fillMaxWidth()
             .then(
-                if (borderColor != ChitBorderSubtle) {
+                if (borderColor != Color.Unspecified && borderColor != ChitBorderSubtle) {
                     Modifier.border(1.dp, borderColor, shape)
                 } else {
                     Modifier
