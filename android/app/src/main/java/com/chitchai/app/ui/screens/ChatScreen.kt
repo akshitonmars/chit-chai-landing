@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,13 +42,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DoneAll
-import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonSearch
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -110,6 +108,8 @@ import com.chitchai.app.ui.theme.ChitDanger
 import com.chitchai.app.ui.theme.ChitGlassAccentBottom
 import com.chitchai.app.ui.theme.ChitGlassAccentTop
 import com.chitchai.app.ui.theme.ChitGlassIconButton
+import com.chitchai.app.ui.theme.ChitGlassMenuAction
+import com.chitchai.app.ui.theme.ChitLiquidExpandingActionPill
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
 import com.chitchai.app.ui.theme.chitFrostedGlass
@@ -534,11 +534,19 @@ fun ChatScreen(
                     )
                 } else {
                     val inboxLiquidState = rememberLiquidState()
-                    var topBarHeightPx by remember { mutableIntStateOf(0) }
-                    val topBarHeightDp = with(density) { topBarHeightPx.toDp() }
+                    var brandPillHeightPx by remember { mutableIntStateOf(0) }
+                    val brandPillHeightDp = with(density) { brandPillHeightPx.toDp() }
                     val statusTopPadding = (contentPadding.calculateTopPadding() - 8.dp).coerceAtLeast(10.dp)
                     val bottomDockClearance = contentPadding.calculateBottomPadding()
-                    val listTopPadding = if (topBarHeightDp > 0.dp) topBarHeightDp + 6.dp else statusTopPadding + 74.dp
+                    val listTopPadding = if (brandPillHeightDp > 0.dp) {
+                        statusTopPadding + brandPillHeightDp + 16.dp
+                    } else {
+                        statusTopPadding + 68.dp
+                    }
+
+                    BackHandler(enabled = showMenuDropdown) {
+                        showMenuDropdown = false
+                    }
 
                     val nowInstant = Instant.ofEpochMilli(nowTickMs)
                     val zone = ZoneId.systemDefault()
@@ -608,21 +616,24 @@ fun ChatScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(horizontal = 20.dp)
-                                            .padding(top = 6.dp, bottom = 14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                                            .padding(top = 6.dp, bottom = 16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp),
                                     ) {
                                         Text(
                                             text = greetingLine,
                                             style = MaterialTheme.typography.titleMedium.copy(
+                                                fontSize = 17.sp,
+                                                lineHeight = 22.sp,
                                                 fontWeight = FontWeight.Medium,
                                             ),
                                             color = ChitTextSecondary,
                                         )
                                         Text(
                                             text = statusQuote,
-                                            style = MaterialTheme.typography.headlineMedium.copy(
-                                                fontSize = 23.sp,
-                                                lineHeight = 29.sp,
+                                            style = MaterialTheme.typography.headlineLarge.copy(
+                                                fontSize = 30.sp,
+                                                lineHeight = 36.sp,
+                                                letterSpacing = (-0.7).sp,
                                                 fontWeight = FontWeight.Bold,
                                             ),
                                             color = ChitTextPrimary,
@@ -849,25 +860,34 @@ fun ChatScreen(
                             }
                         }
 
-                        // Floating Top Header: Left (Logo + Chats) | Right (Liquid Glass Pill: Search + Hamburger Menu)
-                        Row(
+                        if (showMenuDropdown) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                    ) { showMenuDropdown = false },
+                            )
+                        }
+
+                        // Floating Top Header: Left (Logo + Chats) | Right (Expanding Liquid Glass Pill)
+                        Box(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
                                 .fillMaxWidth()
-                                .onSizeChanged { topBarHeightPx = it.height }
                                 .padding(
                                     top = statusTopPadding,
                                     start = 16.dp,
                                     end = 16.dp,
-                                    bottom = 6.dp,
                                 ),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .onSizeChanged { brandPillHeightPx = it.height }
                                     .chitLiquidGlass(
                                         liquidState = inboxLiquidState,
                                         shape = CircleShape,
@@ -891,90 +911,37 @@ fun ChatScreen(
                                 )
                             }
 
-                            Box {
-                                Row(
-                                    modifier = Modifier
-                                        .chitLiquidGlass(
-                                            liquidState = inboxLiquidState,
-                                            shape = CircleShape,
-                                            frost = 8.dp,
-                                            refraction = 0.36f,
-                                            curve = 0.24f,
-                                            edge = 0.040f,
-                                            dispersion = 0.048f,
-                                            elevation = 12.dp,
-                                        )
-                                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    IconButton(
-                                        onClick = { showSearchPage = true },
-                                        modifier = Modifier.size(42.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Search,
-                                            contentDescription = "Search chats and people",
-                                            tint = ChitTextPrimary,
-                                            modifier = Modifier.size(21.dp),
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .width(1.dp)
-                                            .height(18.dp)
-                                            .background(ChitTextPrimary.copy(alpha = 0.14f)),
-                                    )
-                                    IconButton(
-                                        onClick = { showMenuDropdown = true },
-                                        modifier = Modifier.size(42.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Menu,
-                                            contentDescription = "Chat options menu",
-                                            tint = ChitTextPrimary,
-                                            modifier = Modifier.size(21.dp),
-                                        )
-                                    }
-                                }
-
-                                DropdownMenu(
-                                    expanded = showMenuDropdown,
-                                    onDismissRequest = { showMenuDropdown = false },
-                                    containerColor = Color(0xF5FFFFFF),
-                                    shape = RoundedCornerShape(18.dp),
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text("New chat · Find people", color = ChitTextPrimary) },
-                                        leadingIcon = {
-                                            Icon(Icons.Rounded.PersonSearch, contentDescription = null, tint = ChitAccentText)
-                                        },
+                            val menuActions = buildList {
+                                add(
+                                    ChitGlassMenuAction(
+                                        label = "New chat · Find people",
+                                        icon = Icons.Rounded.PersonSearch,
                                         onClick = {
                                             showMenuDropdown = false
                                             showSearchPage = true
                                         },
-                                    )
-                                    if (totalUnreadCount > 0) {
-                                        DropdownMenuItem(
-                                            text = { Text("Mark all as read", color = ChitTextPrimary) },
-                                            leadingIcon = {
-                                                Icon(Icons.Rounded.DoneAll, contentDescription = null, tint = ChitAccentText)
-                                            },
+                                    ),
+                                )
+                                if (totalUnreadCount > 0) {
+                                    add(
+                                        ChitGlassMenuAction(
+                                            label = "Mark all as read",
+                                            icon = Icons.Rounded.DoneAll,
                                             onClick = {
                                                 showMenuDropdown = false
                                                 markAllUnreadAsRead()
                                             },
-                                        )
-                                    }
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                if (selectedCategory == ChatCategoryFilter.UNREAD) "Show all chats" else "Filter unread chats",
-                                                color = ChitTextPrimary,
-                                            )
+                                        ),
+                                    )
+                                }
+                                add(
+                                    ChitGlassMenuAction(
+                                        label = if (selectedCategory == ChatCategoryFilter.UNREAD) {
+                                            "Show all chats"
+                                        } else {
+                                            "Filter unread chats"
                                         },
-                                        leadingIcon = {
-                                            Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = null, tint = ChitAccentText)
-                                        },
+                                        icon = Icons.Rounded.ChatBubbleOutline,
                                         onClick = {
                                             showMenuDropdown = false
                                             selectedCategory = if (selectedCategory == ChatCategoryFilter.UNREAD) {
@@ -983,19 +950,33 @@ fun ChatScreen(
                                                 ChatCategoryFilter.UNREAD
                                             }
                                         },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Profile & passkey", color = ChitTextPrimary) },
-                                        leadingIcon = {
-                                            Icon(Icons.Rounded.Person, contentDescription = null, tint = ChitAccentText)
-                                        },
+                                    ),
+                                )
+                                add(
+                                    ChitGlassMenuAction(
+                                        label = "Profile & passkey",
+                                        icon = Icons.Rounded.Person,
                                         onClick = {
                                             showMenuDropdown = false
                                             onOpenProfile()
                                         },
-                                    )
-                                }
+                                    ),
+                                )
                             }
+
+                            ChitLiquidExpandingActionPill(
+                                liquidState = inboxLiquidState,
+                                expanded = showMenuDropdown,
+                                searchContentDescription = "Search chats and people",
+                                menuContentDescription = "Chat options menu",
+                                actions = menuActions,
+                                onSearchClick = {
+                                    showMenuDropdown = false
+                                    showSearchPage = true
+                                },
+                                onToggleMenu = { showMenuDropdown = !showMenuDropdown },
+                                modifier = Modifier.align(Alignment.TopEnd),
+                            )
                         }
                     }
                 }

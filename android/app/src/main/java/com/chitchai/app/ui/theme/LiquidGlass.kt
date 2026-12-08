@@ -1,22 +1,46 @@
 package com.chitchai.app.ui.theme
 
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,9 +54,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -604,4 +632,162 @@ fun ChitGlassIconButton(
         contentAlignment = Alignment.Center,
         content = content,
     )
+}
+
+data class ChitGlassMenuAction(
+    val label: String,
+    val icon: ImageVector,
+    val onClick: () -> Unit,
+)
+
+/**
+ * Top-right Search + Hamburger pill that physically morphs and expands as a single
+ * refractive Liquid Glass droplet surface when opened, rather than spawning an opaque popup.
+ */
+@Composable
+fun ChitLiquidExpandingActionPill(
+    liquidState: LiquidState?,
+    expanded: Boolean,
+    searchContentDescription: String,
+    menuContentDescription: String,
+    actions: List<ChitGlassMenuAction>,
+    onSearchClick: () -> Unit,
+    onToggleMenu: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pillWidth by animateDpAsState(
+        targetValue = if (expanded) 242.dp else 94.dp,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f),
+        label = "expandingGlassPillWidth",
+    )
+    val cornerRadius by animateDpAsState(
+        targetValue = if (expanded) 24.dp else 23.dp,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f),
+        label = "expandingGlassPillCorner",
+    )
+    val shape = RoundedCornerShape(cornerRadius)
+
+    Column(
+        modifier = modifier
+            .width(pillWidth)
+            .chitLiquidGlass(
+                liquidState = liquidState,
+                shape = shape,
+                frost = if (expanded) 10.dp else 8.dp,
+                refraction = if (expanded) 0.32f else 0.36f,
+                curve = if (expanded) 0.20f else 0.24f,
+                edge = 0.038f,
+                dispersion = 0.048f,
+                baseColor = Color.White.copy(alpha = if (expanded) 0.22f else 0.16f),
+                elevation = if (expanded) 18.dp else 12.dp,
+            )
+            .clip(shape)
+            .animateContentSize(
+                animationSpec = spring(dampingRatio = 0.80f, stiffness = 420f),
+            ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 3.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (expanded) {
+                Text(
+                    text = "Menu",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.5.sp,
+                    ),
+                    color = ChitTextSecondary,
+                    modifier = Modifier.padding(start = 13.dp),
+                )
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = onSearchClick,
+                    modifier = Modifier.size(42.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = searchContentDescription,
+                        tint = ChitTextPrimary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(18.dp)
+                        .background(ChitTextPrimary.copy(alpha = 0.14f)),
+                )
+                IconButton(
+                    onClick = onToggleMenu,
+                    modifier = Modifier.size(42.dp),
+                ) {
+                    Icon(
+                        imageVector = if (expanded) Icons.Rounded.Close else Icons.Rounded.Menu,
+                        contentDescription = menuContentDescription,
+                        tint = ChitTextPrimary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn(tween(180)) + expandVertically(
+                animationSpec = spring(dampingRatio = 0.84f, stiffness = 460f),
+            ),
+            exit = fadeOut(tween(120)) + shrinkVertically(
+                animationSpec = tween(140),
+            ),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .height(1.dp)
+                        .background(Color.White.copy(alpha = 0.56f)),
+                )
+                actions.forEach { action ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(onClick = action.onClick)
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = action.icon,
+                            contentDescription = null,
+                            tint = ChitAccentText,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = action.label,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.5.sp,
+                            ),
+                            color = ChitTextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

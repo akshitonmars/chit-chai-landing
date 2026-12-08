@@ -11,6 +11,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,11 +38,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -81,6 +79,8 @@ import com.chitchai.app.ui.theme.ChitAccentText
 import com.chitchai.app.ui.theme.ChitAmbientBackdrop
 import com.chitchai.app.ui.theme.ChitBorderSubtle
 import com.chitchai.app.ui.theme.ChitGlassIconButton
+import com.chitchai.app.ui.theme.ChitGlassMenuAction
+import com.chitchai.app.ui.theme.ChitLiquidExpandingActionPill
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
 import com.chitchai.app.ui.theme.chitFrostedGlass
@@ -147,11 +147,19 @@ fun StallsScreen(
             )
         } else {
             val stallsLiquidState = rememberLiquidState()
-            var topBarHeightPx by remember { mutableIntStateOf(0) }
-            val topBarHeightDp = with(density) { topBarHeightPx.toDp() }
+            var brandPillHeightPx by remember { mutableIntStateOf(0) }
+            val brandPillHeightDp = with(density) { brandPillHeightPx.toDp() }
             val statusTopPadding = (contentPadding.calculateTopPadding() - 8.dp).coerceAtLeast(10.dp)
             val bottomDockClearance = contentPadding.calculateBottomPadding()
-            val listTopPadding = if (topBarHeightDp > 0.dp) topBarHeightDp + 6.dp else statusTopPadding + 74.dp
+            val listTopPadding = if (brandPillHeightDp > 0.dp) {
+                statusTopPadding + brandPillHeightDp + 16.dp
+            } else {
+                statusTopPadding + 68.dp
+            }
+
+            BackHandler(enabled = showMenuDropdown) {
+                showMenuDropdown = false
+            }
 
             val allStalls = ChitChaiRepository.heroBranches
             val filteredStalls = remember(allStalls, selectedCategory) {
@@ -199,19 +207,24 @@ fun StallsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 20.dp)
-                                    .padding(top = 6.dp, bottom = 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    .padding(top = 6.dp, bottom = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
                                 Text(
                                     text = greetingLine,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontSize = 17.sp,
+                                        lineHeight = 22.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    ),
                                     color = ChitTextSecondary,
                                 )
                                 Text(
                                     text = quoteLine,
-                                    style = MaterialTheme.typography.headlineMedium.copy(
-                                        fontSize = 22.sp,
-                                        lineHeight = 28.sp,
+                                    style = MaterialTheme.typography.headlineLarge.copy(
+                                        fontSize = 28.sp,
+                                        lineHeight = 34.sp,
+                                        letterSpacing = (-0.6).sp,
                                         fontWeight = FontWeight.Bold,
                                     ),
                                     color = ChitTextPrimary,
@@ -294,25 +307,34 @@ fun StallsScreen(
                     }
                 }
 
-                // Floating Top Header: Left (Logo + Stalls) | Right (Liquid Glass Pill: Search + Hamburger Menu)
-                Row(
+                if (showMenuDropdown) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { showMenuDropdown = false },
+                    )
+                }
+
+                // Floating Top Header: Left (Logo + Stalls) | Right (Expanding Liquid Glass Pill)
+                Box(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
-                        .onSizeChanged { topBarHeightPx = it.height }
                         .padding(
                             top = statusTopPadding,
                             start = 16.dp,
                             end = 16.dp,
-                            bottom = 6.dp,
                         ),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .onSizeChanged { brandPillHeightPx = it.height }
                             .chitLiquidGlass(
                                 liquidState = stallsLiquidState,
                                 shape = CircleShape,
@@ -336,100 +358,52 @@ fun StallsScreen(
                         )
                     }
 
-                    Box {
-                        Row(
-                            modifier = Modifier
-                                .chitLiquidGlass(
-                                    liquidState = stallsLiquidState,
-                                    shape = CircleShape,
-                                    frost = 8.dp,
-                                    refraction = 0.36f,
-                                    curve = 0.24f,
-                                    edge = 0.040f,
-                                    dispersion = 0.048f,
-                                    elevation = 12.dp,
-                                )
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            IconButton(
-                                onClick = { showSearchPage = true },
-                                modifier = Modifier.size(42.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = "Search stalls",
-                                    tint = ChitTextPrimary,
-                                    modifier = Modifier.size(21.dp),
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .width(1.dp)
-                                    .height(18.dp)
-                                    .background(ChitTextPrimary.copy(alpha = 0.14f)),
-                            )
-                            IconButton(
-                                onClick = { showMenuDropdown = true },
-                                modifier = Modifier.size(42.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Menu,
-                                    contentDescription = "Stalls options menu",
-                                    tint = ChitTextPrimary,
-                                    modifier = Modifier.size(21.dp),
-                                )
-                            }
-                        }
-
-                        DropdownMenu(
-                            expanded = showMenuDropdown,
-                            onDismissRequest = { showMenuDropdown = false },
-                            containerColor = Color(0xF5FFFFFF),
-                            shape = RoundedCornerShape(18.dp),
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Search stalls & branches", color = ChitTextPrimary) },
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.Search, contentDescription = null, tint = ChitAccentText)
-                                },
+                    ChitLiquidExpandingActionPill(
+                        liquidState = stallsLiquidState,
+                        expanded = showMenuDropdown,
+                        searchContentDescription = "Search stalls",
+                        menuContentDescription = "Stalls options menu",
+                        actions = listOf(
+                            ChitGlassMenuAction(
+                                label = "Search stalls & branches",
+                                icon = Icons.Rounded.Search,
                                 onClick = {
                                     showMenuDropdown = false
                                     showSearchPage = true
                                 },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("View all stalls", color = ChitTextPrimary) },
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.Home, contentDescription = null, tint = ChitAccentText)
-                                },
+                            ),
+                            ChitGlassMenuAction(
+                                label = "View all stalls",
+                                icon = Icons.Rounded.Home,
                                 onClick = {
                                     showMenuDropdown = false
                                     selectedCategory = StallCategoryFilter.ALL
                                 },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Show branches only", color = ChitTextPrimary) },
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.AccountTree, contentDescription = null, tint = ChitAccentText)
-                                },
+                            ),
+                            ChitGlassMenuAction(
+                                label = "Show branches only",
+                                icon = Icons.Rounded.AccountTree,
                                 onClick = {
                                     showMenuDropdown = false
                                     selectedCategory = StallCategoryFilter.BRANCHES
                                 },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Profile & passkey", color = ChitTextPrimary) },
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.Person, contentDescription = null, tint = ChitAccentText)
-                                },
+                            ),
+                            ChitGlassMenuAction(
+                                label = "Profile & passkey",
+                                icon = Icons.Rounded.Person,
                                 onClick = {
                                     showMenuDropdown = false
                                     onOpenProfile()
                                 },
-                            )
-                        }
-                    }
+                            ),
+                        ),
+                        onSearchClick = {
+                            showMenuDropdown = false
+                            showSearchPage = true
+                        },
+                        onToggleMenu = { showMenuDropdown = !showMenuDropdown },
+                        modifier = Modifier.align(Alignment.TopEnd),
+                    )
                 }
             }
         }

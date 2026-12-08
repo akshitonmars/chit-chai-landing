@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,7 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,9 +58,7 @@ import com.chitchai.app.ui.theme.ChitAccentText
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
 import io.github.fletchmckee.liquid.LiquidState
-import io.github.fletchmckee.liquid.liquefiable
 import io.github.fletchmckee.liquid.liquid
-import io.github.fletchmckee.liquid.rememberLiquidState
 import kotlin.math.abs
 
 internal enum class AppTab(
@@ -76,8 +72,8 @@ internal enum class AppTab(
 
 /**
  * Three destinations in one refractive liquid rail, with Profile as its own glass orb.
- * The sliding selection lens sits above the tab labels/icons in its own sampling pass so it
- * refracts both everything scrolling behind the bar AND the tab icons/titles themselves.
+ * Tab icons and labels render crisply above the sliding liquid lens while the lens refracts
+ * everything scrolling behind the bar, with symmetric 5dp padding on all edges.
  */
 @Composable
 internal fun ChitChaiBottomBar(
@@ -93,7 +89,7 @@ internal fun ChitChaiBottomBar(
     val currentIndex = AppTab.entries.indexOf(currentTab).coerceAtLeast(0)
     val lensIndex by animateFloatAsState(
         targetValue = currentIndex.toFloat(),
-        animationSpec = spring(dampingRatio = 0.74f, stiffness = 460f),
+        animationSpec = spring(dampingRatio = 0.76f, stiffness = 480f),
         label = "chitLiquidDockPosition",
     )
     val lensVisibility by animateFloatAsState(
@@ -103,7 +99,6 @@ internal fun ChitChaiBottomBar(
     )
     val lensTravel = if (profileIsOpen) 0f else abs(currentIndex.toFloat() - lensIndex).coerceIn(0f, 1f)
     val density = LocalDensity.current
-    val railContentLiquidState = rememberLiquidState()
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -121,7 +116,17 @@ internal fun ChitChaiBottomBar(
                     ambientColor = Color.Black.copy(alpha = 0.10f),
                     spotColor = Color.Black.copy(alpha = 0.16f),
                 )
-                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.22f), CircleShape)
+                .liquid(liquidState) {
+                    shape = CircleShape
+                    frost = 12.dp
+                    refraction = 0.20f
+                    curve = 0.14f
+                    edge = 0.028f
+                    dispersion = 0.025f
+                    saturation = 1.16f
+                    tint = Color.White.copy(alpha = 0.12f)
+                }
                 .border(
                     brush = Brush.linearGradient(
                         listOf(
@@ -139,92 +144,9 @@ internal fun ChitChaiBottomBar(
             val slotWidth = (maxWidth - innerPad * 2) / AppTab.entries.size
             val lensHeight = 64.dp - innerPad * 2
             val slotWidthPx = with(density) { slotWidth.toPx() }
-            val innerPadPx = with(density) { innerPad.toPx() }
 
-            // Layer 1 (sampled by the sliding lens): blurred page backdrop + tab icons & titles.
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .liquefiable(railContentLiquidState),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.White.copy(alpha = 0.22f), CircleShape)
-                        .liquid(liquidState) {
-                            shape = CircleShape
-                            frost = 12.dp
-                            refraction = 0.20f
-                            curve = 0.14f
-                            edge = 0.028f
-                            dispersion = 0.025f
-                            saturation = 1.16f
-                            tint = Color.White.copy(alpha = 0.12f)
-                        },
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPad),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AppTab.entries.forEach { tab ->
-                        val selected = !profileIsOpen && tab == currentTab
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .padding(vertical = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Box(contentAlignment = Alignment.TopEnd) {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = tab.label,
-                                    tint = if (selected) ChitAccentText else ChitTextSecondary,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                if (tab == AppTab.CHAT && unreadChatCount > 0) {
-                                    Box(
-                                        modifier = Modifier
-                                            .offset(x = 7.dp, y = (-3).dp)
-                                            .clip(CircleShape)
-                                            .background(ChitAccent)
-                                            .border(1.dp, Color.White, CircleShape)
-                                            .padding(horizontal = 4.dp, vertical = 0.5.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = if (unreadChatCount > 99) "99+" else unreadChatCount.toString(),
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontSize = 8.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            ),
-                                            color = ChitTextPrimary,
-                                        )
-                                    }
-                                }
-                            }
-                            Text(
-                                text = tab.label,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    fontSize = 10.sp,
-                                ),
-                                color = if (selected) ChitAccentText else ChitTextSecondary,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Layer 2 (above Layer 1): sliding liquid droplet lens with equal 5dp margins on all edges,
-            // refracting both the background AND the tab icon/title underneath it.
+            // Sliding Liquid Glass Lens refracting everything behind the bar,
+            // symmetrically inset by innerPad (5dp) on top, bottom, left, and right.
             Box(
                 modifier = Modifier
                     .offset(
@@ -244,28 +166,28 @@ internal fun ChitChaiBottomBar(
                         ambientShadowColor = Color.Black.copy(alpha = 0.10f)
                         spotShadowColor = Color.Black.copy(alpha = 0.16f)
                     }
-                    .background(Color.White.copy(alpha = 0.08f), CircleShape)
-                    .liquid(railContentLiquidState) {
+                    .background(Color.White.copy(alpha = 0.14f), CircleShape)
+                    .liquid(liquidState) {
                         shape = CircleShape
                         frost = 0.dp
-                        refraction = 0.42f + 0.14f * lensTravel
-                        curve = 0.24f + 0.08f * lensTravel
-                        edge = 0.042f + 0.020f * lensTravel
-                        dispersion = 0.068f + 0.08f * lensTravel
-                        saturation = 1.22f
-                        contrast = 1.05f
+                        refraction = 0.38f + 0.12f * lensTravel
+                        curve = 0.22f + 0.07f * lensTravel
+                        edge = 0.032f + 0.018f * lensTravel
+                        dispersion = 0.045f + 0.06f * lensTravel
+                        saturation = 1.18f
+                        contrast = 1.04f
                         tint = ChitAccent.copy(alpha = 0.06f)
                     }
                     .liquidLensHighlight(),
             )
 
-            // Layer 3: invisible interactive tap & drag hit layer above the lens.
+            // Crisp, un-distorted tab icons and labels above the lens.
             Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPad)
                     .selectableGroup()
-                    .pointerInput(slotWidthPx, innerPadPx) {
+                    .pointerInput(slotWidthPx) {
                         detectDragGestures(
                             onDragStart = { point ->
                                 val index = (point.x / slotWidthPx).toInt().coerceIn(0, AppTab.entries.lastIndex)
@@ -283,14 +205,12 @@ internal fun ChitChaiBottomBar(
             ) {
                 AppTab.entries.forEach { tab ->
                     val selected = !profileIsOpen && tab == currentTab
-                    Box(
+                    Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
                             .selectable(
                                 selected = selected,
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
                                 role = Role.Tab,
                                 onClick = {
                                     if (!selected) {
@@ -298,8 +218,50 @@ internal fun ChitChaiBottomBar(
                                         onSelectTab(tab)
                                     }
                                 },
+                            )
+                            .padding(vertical = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                                tint = if (selected) ChitAccentText else ChitTextSecondary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            if (tab == AppTab.CHAT && unreadChatCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .offset(x = 7.dp, y = (-3).dp)
+                                        .clip(CircleShape)
+                                        .background(ChitAccent)
+                                        .border(1.dp, Color.White, CircleShape)
+                                        .padding(horizontal = 4.dp, vertical = 0.5.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = if (unreadChatCount > 99) "99+" else unreadChatCount.toString(),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 8.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        color = ChitTextPrimary,
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = tab.label,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 10.sp,
                             ),
-                    )
+                            color = if (selected) ChitAccentText else ChitTextSecondary,
+                        )
+                    }
                 }
             }
         }
