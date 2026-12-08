@@ -192,7 +192,7 @@ internal fun ChitChaiBottomBar(
                         dispersion = 0.045f + 0.06f * lensTravel
                         saturation = 1.18f
                         contrast = 1.04f
-                        tint = ChitAccent.copy(alpha = if (palette.isDark) 0.12f else 0.06f)
+                        tint = palette.accent.copy(alpha = if (palette.isDark) 0.12f else 0.06f)
                     }
                     .liquidLensHighlight(),
             )
@@ -319,7 +319,7 @@ internal fun ChitChaiBottomBar(
                     dispersion = 0.055f
                     saturation = 1.18f
                     tint = if (profileIsOpen) {
-                        ChitAccent.copy(alpha = 0.16f)
+                        palette.accent.copy(alpha = 0.16f)
                     } else if (palette.isDark) {
                         palette.surfaceElevated.copy(alpha = 0.18f)
                     } else {

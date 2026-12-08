@@ -985,7 +985,7 @@ private fun PublicProfileTabSection(
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .border(0.9.dp, ChitBorderSubtle, CircleShape)
-                                    .background(palette.pillNeutralFill)
+                                    .background(LocalChitPalette.current.pillNeutralFill)
                                     .clickable { onToggleLeaveStall(stall.id) }
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
                             ) {

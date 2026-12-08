@@ -530,7 +530,6 @@ fun OnboardingScreen(
         }
     }
 
-    val palette = LocalChitPalette.current
     Box(
         modifier = Modifier.fillMaxSize().background(ChitBackground),
     ) {

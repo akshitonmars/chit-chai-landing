@@ -125,12 +125,15 @@ fun DiscoverScreen(
                 val widthPx = constraints.maxWidth.toFloat()
                 val heightPx = constraints.maxHeight.toFloat()
 
+                val gridInk = palette.textPrimary.copy(alpha = 0.06f)
+                val ringInnerColor = palette.accentText.copy(alpha = 0.24f)
+                val ringOuterColor = palette.accentText.copy(alpha = 0.14f)
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val gridStep = 36.dp.toPx()
                     var x = gridStep
                     while (x < size.width) {
                         drawLine(
-                            color = ChitTextPrimary.copy(alpha = 0.06f),
+                            color = gridInk,
                             start = Offset(x, 0f),
                             end = Offset(x, size.height),
                             strokeWidth = 1f,
@@ -140,7 +143,7 @@ fun DiscoverScreen(
                     var y = gridStep
                     while (y < size.height) {
                         drawLine(
-                            color = ChitTextPrimary.copy(alpha = 0.06f),
+                            color = gridInk,
                             start = Offset(0f, y),
                             end = Offset(size.width, y),
                             strokeWidth = 1f,
@@ -151,13 +154,13 @@ fun DiscoverScreen(
                     val center = Offset(size.width * 0.5f, size.height * 0.5f)
                     val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 10f))
                     drawCircle(
-                        color = ChitAccentText.copy(alpha = 0.24f),
+                        color = ringInnerColor,
                         radius = size.minDimension * 0.28f,
                         center = center,
                         style = Stroke(width = 1.5f, pathEffect = dash),
                     )
                     drawCircle(
-                        color = ChitAccentText.copy(alpha = 0.14f),
+                        color = ringOuterColor,
                         radius = size.minDimension * 0.45f,
                         center = center,
                         style = Stroke(width = 1.5f, pathEffect = dash),
