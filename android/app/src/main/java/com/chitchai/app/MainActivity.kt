@@ -241,20 +241,6 @@ private fun ChitChaiApp(
         showProfile = false
     }
 
-    fun toggleJoinedStall(stallId: String) {
-        val sess = activeSession ?: return
-        val prof = activeProfile ?: return
-        val currentIds = prof.joinedStallIds.ifEmpty { profilePrefsStore.loadJoinedStallIds(sess.userId) }
-        val nextIds = if (stallId in currentIds) currentIds - stallId else currentIds + stallId
-        val updated = prof.copy(joinedStallIds = nextIds)
-        activeProfile = updated
-        profilePrefsStore.saveIdentityCache(updated)
-        scope.launch {
-            val valid = ensureValidSession(false) ?: sess
-            AuthProfileClient.saveProfile(valid, updated)
-        }
-    }
-
     fun signOut() {
         val token = activeSession?.accessToken.orEmpty()
         val signingOutUserId = activeSession?.userId.orEmpty()
@@ -297,6 +283,20 @@ private fun ChitChaiApp(
                 }
                 else -> current
             }
+        }
+    }
+
+    fun toggleJoinedStall(stallId: String) {
+        val sess = activeSession ?: return
+        val prof = activeProfile ?: return
+        val currentIds = prof.joinedStallIds
+        val nextIds = if (stallId in currentIds) currentIds - stallId else currentIds + stallId
+        val updated = prof.copy(joinedStallIds = nextIds)
+        activeProfile = updated
+        profilePrefsStore.saveIdentityCache(updated)
+        scope.launch {
+            val valid = ensureValidSession(false) ?: sess
+            AuthProfileClient.saveProfile(valid, updated)
         }
     }
 
