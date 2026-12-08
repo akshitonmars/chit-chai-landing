@@ -55,11 +55,16 @@ import com.chitchai.app.data.AuthProfileClient
 import com.chitchai.app.data.AuthResult
 import com.chitchai.app.data.AuthSessionStore
 import com.chitchai.app.data.ChatRealtimeEvent
+import com.chitchai.app.data.ChatResult
+import com.chitchai.app.data.ChatUserSummary
+import com.chitchai.app.data.DirectChatClient
 import com.chitchai.app.data.DirectChatRealtimeClient
 import com.chitchai.app.data.DirectConversation
 import com.chitchai.app.data.E2eeCryptoManager
 import com.chitchai.app.data.E2eeMediaCoordinator
 import com.chitchai.app.data.LocalChatCache
+import com.chitchai.app.data.LocalProfilePreferencesStore
+import com.chitchai.app.data.ProfileMediaManager
 import com.chitchai.app.data.SecureMediaVault
 import com.chitchai.app.data.UserProfile
 import com.chitchai.app.data.UserSession
@@ -140,6 +145,7 @@ private fun ChitChaiApp(
     val lifecycleOwner = LocalLifecycleOwner.current
     val sessionStore = remember(context) { AuthSessionStore(context) }
     val chatCache = remember(context) { LocalChatCache(context) }
+    val profilePrefsStore = remember(context) { LocalProfilePreferencesStore(context) }
     val realtimeClient = remember { DirectChatRealtimeClient() }
     val e2eeCoordinator = remember(context, realtimeClient, chatCache) {
         E2eeMediaCoordinator(context.applicationContext, realtimeClient, chatCache)
@@ -155,6 +161,7 @@ private fun ChitChaiApp(
     var showProfile by rememberSaveable { mutableStateOf(false) }
     var activeConversation by remember { mutableStateOf<DirectConversation?>(null) }
     var unreadChatCount by rememberSaveable { mutableIntStateOf(0) }
+    var friendsList by remember { mutableStateOf<List<ChatUserSummary>>(emptyList()) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -177,9 +184,9 @@ private fun ChitChaiApp(
                         val sess = res.data
                         sessionStore.saveSession(sess)
                         activeSession = sess
-                        val pRes = AuthProfileClient.fetchProfile(sess)
-                        activeProfile = (pRes as? AuthResult.Success)?.data
+                        val fetched = (AuthProfileClient.fetchProfile(sess) as? AuthResult.Success)?.data
                             ?: UserProfile(id = sess.userId, email = sess.email)
+                        activeProfile = profilePrefsStore.mergeLocalIdentityCache(fetched)
                     }
                     is AuthResult.Error -> sessionError = res.message
                     else -> Unit
@@ -215,7 +222,7 @@ private fun ChitChaiApp(
             when (val result = AuthProfileClient.fetchProfile(validSession)) {
                 is AuthResult.Success -> {
                     activeSession = validSession
-                    activeProfile = result.data
+                    activeProfile = profilePrefsStore.mergeLocalIdentityCache(result.data)
                     sessionStore.saveSession(validSession)
                 }
                 is AuthResult.Error -> sessionError = result.message
@@ -228,23 +235,44 @@ private fun ChitChaiApp(
     fun completeAuthentication(session: UserSession, profile: UserProfile) {
         sessionStore.saveSession(session)
         activeSession = session
-        activeProfile = profile
+        activeProfile = profilePrefsStore.mergeLocalIdentityCache(profile)
         sessionError = ""
         currentTab = AppTab.CHAT
         showProfile = false
     }
 
+    fun toggleJoinedStall(stallId: String) {
+        val sess = activeSession ?: return
+        val prof = activeProfile ?: return
+        val currentIds = prof.joinedStallIds.ifEmpty { profilePrefsStore.loadJoinedStallIds(sess.userId) }
+        val nextIds = if (stallId in currentIds) currentIds - stallId else currentIds + stallId
+        val updated = prof.copy(joinedStallIds = nextIds)
+        activeProfile = updated
+        profilePrefsStore.saveIdentityCache(updated)
+        scope.launch {
+            val valid = ensureValidSession(false) ?: sess
+            AuthProfileClient.saveProfile(valid, updated)
+        }
+    }
+
     fun signOut() {
         val token = activeSession?.accessToken.orEmpty()
+        val signingOutUserId = activeSession?.userId.orEmpty()
         e2eeCoordinator.stop()
         realtimeClient.disconnect()
         chatCache.clearAll()
+        if (signingOutUserId.isNotBlank()) {
+            ProfileMediaManager.clearUserMedia(context, signingOutUserId)
+        }
+        ProfileMediaManager.clearAllMemoryCache()
+        profilePrefsStore.clearAll()
         SecureMediaVault.clearAll(context)
         E2eeCryptoManager.clear(context)
         sessionStore.clearSession()
         activeSession = null
         activeProfile = null
         activeConversation = null
+        friendsList = emptyList()
         unreadChatCount = 0
         currentTab = AppTab.CHAT
         showProfile = false
@@ -282,9 +310,11 @@ private fun ChitChaiApp(
             realtimeClient.onRefreshSession = { force -> ensureValidSession(force) }
             realtimeClient.connect(sess)
             e2eeCoordinator.start(sess.userId)
-            unreadChatCount = chatCache.loadConversations(sess.userId).sumOf { conv ->
+            val cachedConvs = chatCache.loadConversations(sess.userId)
+            unreadChatCount = cachedConvs.sumOf { conv ->
                 if (conv.lastMessageSenderId != sess.userId) conv.unreadCount else 0
             }
+            friendsList = cachedConvs.map { it.peer }.distinctBy { it.id }
         } else {
             e2eeCoordinator.stop()
             realtimeClient.onRefreshSession = null
@@ -384,8 +414,8 @@ private fun ChitChaiApp(
                             }
                         },
                 ) {
-                    // Ambient sampling plane for hero glass cards in Discover and Profile.
-                    if (showProfile || currentTab == AppTab.DISCOVER) {
+                    // Ambient sampling plane for Discover hero glass cards (Profile & Stalls own their surfaces).
+                    if (!showProfile && currentTab == AppTab.DISCOVER) {
                         ChitAmbientBackdrop(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -400,7 +430,37 @@ private fun ChitChaiApp(
                                 session = activeSession!!,
                                 profile = activeProfile!!,
                                 liquidState = bgLiquidState,
-                                onProfileUpdated = { activeProfile = it },
+                                friends = friendsList,
+                                onOpenFriendChat = { friend ->
+                                    val sess = activeSession ?: return@ProfileScreen
+                                    val cachedConv = chatCache.loadConversations(sess.userId)
+                                        .firstOrNull { it.peer.id == friend.id }
+                                    if (cachedConv != null) {
+                                        activeConversation = cachedConv.copy(unreadCount = 0)
+                                        showProfile = false
+                                        currentTab = AppTab.CHAT
+                                    } else {
+                                        scope.launch {
+                                            val valid = ensureValidSession(false) ?: sess
+                                            when (val res = DirectChatClient.getOrCreateConversation(valid, friend.id)) {
+                                                is ChatResult.Success -> {
+                                                    activeConversation = res.data.copy(unreadCount = 0)
+                                                    showProfile = false
+                                                    currentTab = AppTab.CHAT
+                                                }
+                                                else -> Unit
+                                            }
+                                        }
+                                    }
+                                },
+                                onOpenDiscoverStalls = {
+                                    showProfile = false
+                                    currentTab = AppTab.STALLS
+                                },
+                                onProfileUpdated = { updated ->
+                                    activeProfile = updated
+                                    profilePrefsStore.saveIdentityCache(updated)
+                                },
                                 onSignOut = { signOut() },
                             )
                         } else {
@@ -415,17 +475,24 @@ private fun ChitChaiApp(
                                     onSelectConversation = { activeConversation = it },
                                     onEnsureValidSession = { force -> ensureValidSession(force) },
                                     onUnreadTotalChanged = { unreadChatCount = it },
+                                    onFriendsChanged = { friendsList = it },
                                     onOpenProfile = { showProfile = true },
                                 )
                                 AppTab.STALLS -> StallsScreen(
                                     contentPadding = contentPadding,
                                     profile = activeProfile,
                                     liquidState = bgLiquidState,
+                                    joinedStallIds = activeProfile?.joinedStallIds?.toSet()
+                                        ?: profilePrefsStore.loadJoinedStallIds(activeSession!!.userId).toSet(),
+                                    onToggleJoinStall = { stallId -> toggleJoinedStall(stallId) },
                                     onOpenProfile = { showProfile = true },
                                 )
                                 AppTab.DISCOVER -> DiscoverScreen(
                                     contentPadding = contentPadding,
                                     liquidState = bgLiquidState,
+                                    joinedStallIds = activeProfile?.joinedStallIds?.toSet()
+                                        ?: profilePrefsStore.loadJoinedStallIds(activeSession!!.userId).toSet(),
+                                    onToggleJoinStall = { stallId -> toggleJoinedStall(stallId) },
                                 )
                             }
                         }
@@ -446,6 +513,7 @@ private fun ChitChaiApp(
                         profileIsOpen = showProfile,
                         liquidState = dockLiquidState,
                         unreadChatCount = unreadChatCount,
+                        profile = activeProfile,
                         onSelectTab = { tab ->
                             currentTab = tab
                             showProfile = false

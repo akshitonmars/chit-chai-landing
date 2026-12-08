@@ -118,6 +118,7 @@ import com.chitchai.app.data.ChatResult
 import com.chitchai.app.data.ChatTimeFormatter
 import com.chitchai.app.data.ChatUserSummary
 import com.chitchai.app.data.DirectChatClient
+import com.chitchai.app.data.rememberRemoteAvatarBitmap
 import com.chitchai.app.data.DirectChatRealtimeClient
 import com.chitchai.app.data.DirectConversation
 import com.chitchai.app.data.DirectMessage
@@ -1685,6 +1686,7 @@ internal fun UserAvatarBadge(
 ) {
     val bgColor = remember(user.avatarColor) { parseAvatarHexColor(user.avatarColor) }
     val fgColor = remember(bgColor) { contrastingAvatarForeground(bgColor) }
+    val remoteBitmap = rememberRemoteAvatarBitmap(user.avatarUrl)
 
     Box(
         modifier = Modifier
@@ -1701,14 +1703,24 @@ internal fun UserAvatarBadge(
             .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = user.initials,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontSize = (sizeDp * 0.36f).sp,
-                fontWeight = FontWeight.Bold,
-            ),
-            color = fgColor,
-        )
+        if (remoteBitmap != null) {
+            val imageBitmap = remember(remoteBitmap) { remoteBitmap.asImageBitmap() }
+            Image(
+                bitmap = imageBitmap,
+                contentDescription = user.displayTitle,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text(
+                text = user.initials,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = (sizeDp * 0.36f).sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = fgColor,
+            )
+        }
     }
 }
 

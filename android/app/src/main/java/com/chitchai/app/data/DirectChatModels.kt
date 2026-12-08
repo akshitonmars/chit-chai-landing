@@ -13,6 +13,8 @@ data class ChatUserSummary(
     val username: String,
     val fullName: String,
     val avatarColor: String = "#FFCC00",
+    val avatarUrl: String = "",
+    val bannerUrl: String = "",
     val bio: String = "",
     val city: String = "",
 ) {

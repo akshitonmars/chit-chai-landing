@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -14,6 +15,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -817,6 +821,7 @@ fun ChitGlassIconButton(
 data class ChitGlassMenuAction(
     val label: String,
     val icon: ImageVector,
+    val destructive: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -835,8 +840,170 @@ fun ChitLiquidExpandingActionPill(
     onToggleMenu: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    ChitLiquidExpandingShell(
+        liquidState = liquidState,
+        expanded = expanded,
+        collapsedWidth = 94.dp,
+        expandedWidth = 246.dp,
+        expandedTitle = "Menu",
+        menuContentDescription = menuContentDescription,
+        actions = actions,
+        onToggleMenu = onToggleMenu,
+        modifier = modifier,
+    ) {
+        IconButton(
+            onClick = onSearchClick,
+            modifier = Modifier.size(42.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = searchContentDescription,
+                tint = ChitTextPrimary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Profile top-right action pill mirroring [ChitLiquidExpandingActionPill] where the leading
+ * search button is replaced by a sliding Liquid Glass Public / Anonymous profile selector.
+ */
+@Composable
+fun ChitLiquidProfileActionPill(
+    liquidState: LiquidState?,
+    expanded: Boolean,
+    showAnonymousProfile: Boolean,
+    anonymousActive: Boolean,
+    menuContentDescription: String,
+    actions: List<ChitGlassMenuAction>,
+    onSelectMode: (Boolean) -> Unit,
+    onToggleMenu: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ChitLiquidExpandingShell(
+        liquidState = liquidState,
+        expanded = expanded,
+        collapsedWidth = 170.dp,
+        expandedWidth = 252.dp,
+        expandedTitle = if (showAnonymousProfile) "Anonymous" else "Public Profile",
+        menuContentDescription = menuContentDescription,
+        actions = actions,
+        onToggleMenu = onToggleMenu,
+        modifier = modifier,
+    ) {
+        val segmentWidth = 54.dp
+        val pillOffset by animateDpAsState(
+            targetValue = if (showAnonymousProfile) segmentWidth else 0.dp,
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = 460f),
+            label = "profileModeSelectorOffset",
+        )
+
+        Box(
+            modifier = Modifier
+                .padding(start = 3.dp)
+                .width(segmentWidth * 2)
+                .height(36.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.24f), CircleShape),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Box(
+                modifier = Modifier
+                    .offset(x = pillOffset)
+                    .padding(2.dp)
+                    .width(segmentWidth - 4.dp)
+                    .height(32.dp)
+                    .chitFrostedGlass(
+                        shape = CircleShape,
+                        accentFill = !showAnonymousProfile,
+                        highlighted = showAnonymousProfile,
+                        elevation = 3.dp,
+                    )
+                    .then(
+                        if (showAnonymousProfile) {
+                            Modifier.background(Color(0xD8141311), CircleShape)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            )
+
+            Row(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .width(segmentWidth)
+                        .height(36.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { onSelectMode(false) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Public",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.5.sp,
+                            fontWeight = if (!showAnonymousProfile) FontWeight.Bold else FontWeight.Medium,
+                        ),
+                        color = if (!showAnonymousProfile) ChitTextPrimary else ChitTextSecondary,
+                        maxLines = 1,
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .width(segmentWidth)
+                        .height(36.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { onSelectMode(true) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (anonymousActive) {
+                            Box(
+                                modifier = Modifier
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .background(if (showAnonymousProfile) ChitAccent else ChitSuccess),
+                            )
+                        }
+                        Text(
+                            text = "Anon",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 11.5.sp,
+                                fontWeight = if (showAnonymousProfile) FontWeight.Bold else FontWeight.Medium,
+                            ),
+                            color = if (showAnonymousProfile) Color.White else ChitTextSecondary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChitLiquidExpandingShell(
+    liquidState: LiquidState?,
+    expanded: Boolean,
+    collapsedWidth: Dp,
+    expandedWidth: Dp,
+    expandedTitle: String,
+    menuContentDescription: String,
+    actions: List<ChitGlassMenuAction>,
+    onToggleMenu: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingControl: @Composable RowScope.() -> Unit,
+) {
     val pillWidth by animateDpAsState(
-        targetValue = if (expanded) 242.dp else 94.dp,
+        targetValue = if (expanded) expandedWidth else collapsedWidth,
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f),
         label = "expandingGlassPillWidth",
     )
@@ -858,7 +1025,7 @@ fun ChitLiquidExpandingActionPill(
                 curve = if (expanded) 0.20f else 0.24f,
                 edge = 0.038f,
                 dispersion = 0.048f,
-                baseColor = Color.White.copy(alpha = if (expanded) 0.22f else 0.16f),
+                baseColor = Color.White.copy(alpha = if (expanded) 0.24f else 0.16f),
                 elevation = if (expanded) 18.dp else 12.dp,
             )
             .clip(shape)
@@ -875,34 +1042,31 @@ fun ChitLiquidExpandingActionPill(
         ) {
             if (expanded) {
                 Text(
-                    text = "Menu",
+                    text = expandedTitle,
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.5.sp,
                     ),
                     color = ChitTextSecondary,
-                    modifier = Modifier.padding(start = 13.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(start = 13.dp, end = 4.dp),
                 )
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = onSearchClick,
-                    modifier = Modifier.size(42.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = searchContentDescription,
-                        tint = ChitTextPrimary,
-                        modifier = Modifier.size(20.dp),
+                if (!expanded) {
+                    leadingControl()
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 2.dp)
+                            .width(1.dp)
+                            .height(18.dp)
+                            .background(ChitTextPrimary.copy(alpha = 0.14f)),
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .height(18.dp)
-                        .background(ChitTextPrimary.copy(alpha = 0.14f)),
-                )
                 IconButton(
                     onClick = onToggleMenu,
                     modifier = Modifier.size(42.dp),
@@ -952,7 +1116,7 @@ fun ChitLiquidExpandingActionPill(
                         Icon(
                             imageVector = action.icon,
                             contentDescription = null,
-                            tint = ChitAccentText,
+                            tint = if (action.destructive) ChitDanger else ChitAccentText,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
@@ -961,7 +1125,7 @@ fun ChitLiquidExpandingActionPill(
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.5.sp,
                             ),
-                            color = ChitTextPrimary,
+                            color = if (action.destructive) ChitDanger else ChitTextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

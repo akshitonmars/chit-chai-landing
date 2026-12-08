@@ -222,6 +222,8 @@ object DirectChatClient {
             username = if (obj.isNull("username")) "" else obj.optString("username", ""),
             fullName = if (obj.isNull("full_name")) "" else obj.optString("full_name", ""),
             avatarColor = obj.optString("avatar_color", "#FFCC00").ifBlank { "#FFCC00" },
+            avatarUrl = if (obj.isNull("avatar_url")) "" else obj.optString("avatar_url", ""),
+            bannerUrl = if (obj.isNull("banner_url")) "" else obj.optString("banner_url", ""),
             bio = if (obj.isNull("bio")) "" else obj.optString("bio", ""),
             city = if (obj.isNull("city")) "" else obj.optString("city", ""),
         )
@@ -237,6 +239,8 @@ object DirectChatClient {
             username = if (obj.isNull("peer_username")) "" else obj.optString("peer_username", ""),
             fullName = if (obj.isNull("peer_full_name")) "" else obj.optString("peer_full_name", ""),
             avatarColor = obj.optString("peer_avatar_color", "#FFCC00").ifBlank { "#FFCC00" },
+            avatarUrl = if (obj.isNull("peer_avatar_url")) "" else obj.optString("peer_avatar_url", ""),
+            bannerUrl = if (obj.isNull("peer_banner_url")) "" else obj.optString("peer_banner_url", ""),
             bio = if (obj.isNull("peer_bio")) "" else obj.optString("peer_bio", ""),
             city = if (obj.isNull("peer_city")) "" else obj.optString("peer_city", ""),
         )

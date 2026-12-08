@@ -145,6 +145,7 @@ fun ChatScreen(
     onSelectConversation: (DirectConversation?) -> Unit,
     onEnsureValidSession: suspend (Boolean) -> UserSession?,
     onUnreadTotalChanged: (Int) -> Unit = {},
+    onFriendsChanged: (List<ChatUserSummary>) -> Unit = {},
     onOpenProfile: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -161,6 +162,7 @@ fun ChatScreen(
     val latestEnsureValidSession by rememberUpdatedState(onEnsureValidSession)
     val latestConnectionState by rememberUpdatedState(connectionState)
     val latestOnUnreadTotalChanged by rememberUpdatedState(onUnreadTotalChanged)
+    val latestOnFriendsChanged by rememberUpdatedState(onFriendsChanged)
 
     var conversations by remember(session.userId) {
         mutableStateOf(chatCache.loadConversations(session.userId))
@@ -262,6 +264,7 @@ fun ChatScreen(
             if (conv.lastMessageSenderId != session.userId) conv.unreadCount else 0
         }
         latestOnUnreadTotalChanged(unreadTotal)
+        latestOnFriendsChanged(conversations.map { it.peer }.distinctBy { it.id })
     }
 
     LaunchedEffect(session.userId) {

@@ -39,7 +39,9 @@ import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chitchai.app.data.ChatGreetingFormatter
 import com.chitchai.app.data.ChitChaiRepository
+import com.chitchai.app.data.ProfileVisibilityResolver
 import com.chitchai.app.data.StallBranch
 import com.chitchai.app.data.UserProfile
 import com.chitchai.app.ui.components.ChitChaiLogoMark
@@ -103,6 +106,8 @@ fun StallsScreen(
     contentPadding: PaddingValues,
     profile: UserProfile? = null,
     liquidState: LiquidState? = null,
+    joinedStallIds: Set<String> = emptySet(),
+    onToggleJoinStall: ((String) -> Unit)? = null,
     onOpenProfile: () -> Unit = {},
 ) {
     val density = LocalDensity.current
@@ -229,6 +234,54 @@ fun StallsScreen(
                                     ),
                                     color = ChitTextPrimary,
                                 )
+                                if (profile != null) {
+                                    val alias = profile.anonAlias.trim().ifBlank {
+                                        ProfileVisibilityResolver.generateDefaultAnonAlias(profile.id)
+                                    }
+                                    val stallIdentityChip = when {
+                                        !profile.anonymousEnabled -> "Appearing as @${profile.username.ifBlank { "public" }} (Public)"
+                                        profile.revealPublicToFriendsInStalls -> "Anon ($alias) · 1-on-1 friends see @${profile.username}"
+                                        else -> "Stealth Anon ($alias) · Hidden from everyone"
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(top = 4.dp)
+                                            .chitFrostedGlass(
+                                                shape = CircleShape,
+                                                highlighted = profile.anonymousEnabled,
+                                                elevation = 2.dp,
+                                            )
+                                            .clip(CircleShape)
+                                            .clickable(onClick = onOpenProfile)
+                                            .padding(horizontal = 11.dp, vertical = 5.dp),
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = if (profile.anonymousEnabled) {
+                                                    Icons.Rounded.VisibilityOff
+                                                } else {
+                                                    Icons.Rounded.Public
+                                                },
+                                                contentDescription = null,
+                                                tint = ChitAccentText,
+                                                modifier = Modifier.size(13.dp),
+                                            )
+                                            Text(
+                                                text = stallIdentityChip,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 11.sp,
+                                                ),
+                                                color = ChitTextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -276,6 +329,8 @@ fun StallsScreen(
                                 FloatingStallCard(
                                     stall = stall,
                                     selected = isSelected,
+                                    isJoined = stall.id in joinedStallIds,
+                                    onToggleJoin = onToggleJoinStall?.let { cb -> { cb(stall.id) } },
                                     modifier = Modifier
                                         .animateItem()
                                         .padding(horizontal = 16.dp)
@@ -582,6 +637,8 @@ private fun StallSearchPage(
 private fun FloatingStallCard(
     stall: StallBranch,
     selected: Boolean,
+    isJoined: Boolean = true,
+    onToggleJoin: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -615,20 +672,44 @@ private fun FloatingStallCard(
                         color = ChitTextSecondary,
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .chitFrostedGlass(
-                            shape = CircleShape,
-                            accentFill = selected,
-                            elevation = if (selected) 4.dp else 2.dp,
-                        )
-                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(
-                        text = if (stall.isRoot) "Root" else "Branch",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (selected) ChitTextPrimary else ChitAccentText,
-                    )
+                    if (onToggleJoin != null) {
+                        Box(
+                            modifier = Modifier
+                                .chitFrostedGlass(
+                                    shape = CircleShape,
+                                    accentFill = isJoined,
+                                    elevation = if (isJoined) 3.dp else 1.dp,
+                                )
+                                .clip(CircleShape)
+                                .clickable(onClick = onToggleJoin)
+                                .padding(horizontal = 11.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = if (isJoined) "Joined" else "Join",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (isJoined) ChitTextPrimary else ChitAccentText,
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .chitFrostedGlass(
+                                shape = CircleShape,
+                                accentFill = selected,
+                                elevation = if (selected) 4.dp else 2.dp,
+                            )
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = if (stall.isRoot) "Root" else "Branch",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (selected) ChitTextPrimary else ChitAccentText,
+                        )
+                    }
                 }
             }
 

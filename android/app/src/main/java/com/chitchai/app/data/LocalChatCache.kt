@@ -35,6 +35,8 @@ class LocalChatCache(context: Context) {
                     username = peerObj.optString("username", ""),
                     fullName = peerObj.optString("fullName", ""),
                     avatarColor = peerObj.optString("avatarColor", "#FFCC00").ifBlank { "#FFCC00" },
+                    avatarUrl = peerObj.optString("avatarUrl", ""),
+                    bannerUrl = peerObj.optString("bannerUrl", ""),
                     bio = peerObj.optString("bio", ""),
                     city = peerObj.optString("city", ""),
                 )
@@ -62,6 +64,8 @@ class LocalChatCache(context: Context) {
                 .put("username", conv.peer.username)
                 .put("fullName", conv.peer.fullName)
                 .put("avatarColor", conv.peer.avatarColor)
+                .put("avatarUrl", conv.peer.avatarUrl)
+                .put("bannerUrl", conv.peer.bannerUrl)
                 .put("bio", conv.peer.bio)
                 .put("city", conv.peer.city)
             arr.put(

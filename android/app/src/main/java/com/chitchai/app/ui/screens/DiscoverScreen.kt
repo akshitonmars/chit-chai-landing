@@ -59,6 +59,8 @@ import kotlin.math.roundToInt
 fun DiscoverScreen(
     contentPadding: PaddingValues,
     liquidState: LiquidState? = null,
+    joinedStallIds: Set<String> = emptySet(),
+    onToggleJoinStall: ((String) -> Unit)? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     var selectedStallId by rememberSaveable { mutableStateOf(ChitChaiRepository.discoverStalls.first().id) }
@@ -252,15 +254,37 @@ fun DiscoverScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = stall.activity,
+                                text = "${stall.activity} · ${stall.keeper}",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = ChitTextPrimary,
+                                modifier = Modifier.weight(1f),
                             )
-                            Text(
-                                text = "${stall.branches} Sub-Stalls · ${stall.keeper}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = ChitTextSecondary,
-                            )
+                            if (onToggleJoinStall != null) {
+                                val isJoined = stall.id in joinedStallIds
+                                Box(
+                                    modifier = Modifier
+                                        .chitFrostedGlass(
+                                            shape = CircleShape,
+                                            accentFill = isJoined,
+                                            elevation = if (isJoined) 4.dp else 2.dp,
+                                        )
+                                        .clip(CircleShape)
+                                        .clickable { onToggleJoinStall(stall.id) }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                ) {
+                                    Text(
+                                        text = if (isJoined) "Joined" else "Join",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = if (isJoined) ChitTextPrimary else ChitAccentText,
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = "${stall.branches} Sub-Stalls · ${stall.keeper}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ChitTextSecondary,
+                                )
+                            }
                         }
                     }
                 }

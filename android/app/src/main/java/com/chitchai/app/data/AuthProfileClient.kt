@@ -4,6 +4,9 @@ import android.content.Context
 import com.chitchai.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -47,6 +50,15 @@ data class UserProfile(
     val anonAlias: String = "",
     val interests: List<String> = emptyList(),
     val avatarColor: String = "#FFCC00",
+    val avatarUrl: String = "",
+    val bannerUrl: String = "",
+    val anonymousEnabled: Boolean = false,
+    val anonBio: String = "",
+    val anonAvatarColor: String = "#0D0D0D",
+    val anonAvatarUrl: String = "",
+    val anonBannerUrl: String = "",
+    val revealPublicToFriendsInStalls: Boolean = true,
+    val joinedStallIds: List<String> = emptyList(),
     val passkeyConfigured: Boolean = false,
     val biometricEnabled: Boolean = false,
     val profileCompleted: Boolean = false,
@@ -547,6 +559,7 @@ object AuthProfileClient {
         }
 
         return withContext(Dispatchers.IO) {
+            val userMeta = fetchAuthUserMetadata(baseUrl, anonKey, session.accessToken)
             val (code, body) = executeHttp(
                 url = "$baseUrl/rest/v1/profiles?id=eq.${session.userId}&limit=1",
                 method = "GET",
@@ -556,12 +569,15 @@ object AuthProfileClient {
             if (code in 200..299) {
                 val arr = runCatching { JSONArray(body) }.getOrNull()
                 if (arr != null && arr.length() > 0) {
-                    AuthResult.Success(parseProfile(arr.getJSONObject(0), session))
+                    AuthResult.Success(parseProfile(arr.getJSONObject(0), session, userMeta))
                 } else {
                     AuthResult.Success(
-                        UserProfile(
-                            id = session.userId,
-                            email = session.email,
+                        mergeUserMetadata(
+                            UserProfile(
+                                id = session.userId,
+                                email = session.email,
+                            ),
+                            userMeta,
                         )
                     )
                 }
@@ -607,43 +623,145 @@ object AuthProfileClient {
         }
 
         val cleanHandle = profile.username.trim().lowercase()
-        val interestsJson = JSONArray().apply {
-            profile.interests.forEach { put(it) }
+        val syncedIdentityMode = when {
+            !profile.anonymousEnabled -> "public"
+            profile.revealPublicToFriendsInStalls -> "hybrid"
+            else -> "anonymous"
         }
-        val payload = JSONObject()
+        val normalizedProfile = profile.copy(
+            username = cleanHandle,
+            identityMode = syncedIdentityMode,
+            anonAlias = profile.anonAlias.trim(),
+            anonBio = profile.anonBio.trim(),
+            profileCompleted = true,
+        )
+
+        val interestsJson = JSONArray().apply {
+            normalizedProfile.interests.forEach { put(it) }
+        }
+        val joinedStallsJson = JSONArray().apply {
+            normalizedProfile.joinedStallIds.distinct().forEach { put(it) }
+        }
+
+        val corePayloadObj = JSONObject()
             .put("id", session.userId)
             .put("email", session.email.lowercase())
-            .put("full_name", profile.fullName.trim())
+            .put("full_name", normalizedProfile.fullName.trim())
             .put("username", if (cleanHandle.isEmpty()) JSONObject.NULL else cleanHandle)
-            .put("bio", profile.bio.trim())
-            .put("city", profile.city.trim())
-            .put("identity_mode", profile.identityMode)
-            .put("anon_alias", profile.anonAlias.trim())
+            .put("bio", normalizedProfile.bio.trim())
+            .put("city", normalizedProfile.city.trim())
+            .put("identity_mode", normalizedProfile.identityMode)
+            .put("anon_alias", normalizedProfile.anonAlias)
             .put("interests", interestsJson)
-            .put("avatar_color", profile.avatarColor)
+            .put("avatar_color", normalizedProfile.avatarColor)
             .put("profile_completed", true)
-            .toString()
+
+        val fullPayloadObj = JSONObject(corePayloadObj.toString())
+            .put("avatar_url", normalizedProfile.avatarUrl)
+            .put("banner_url", normalizedProfile.bannerUrl)
+            .put("anonymous_enabled", normalizedProfile.anonymousEnabled)
+            .put("anon_bio", normalizedProfile.anonBio)
+            .put("anon_avatar_color", normalizedProfile.anonAvatarColor)
+            .put("anon_avatar_url", normalizedProfile.anonAvatarUrl)
+            .put("anon_banner_url", normalizedProfile.anonBannerUrl)
+            .put("reveal_public_to_friends_in_stalls", normalizedProfile.revealPublicToFriendsInStalls)
+            .put("joined_stall_ids", joinedStallsJson)
 
         return withContext(Dispatchers.IO) {
-            val (code, body) = executeHttp(
+            var (code, body) = executeHttp(
                 url = "$baseUrl/rest/v1/profiles?on_conflict=id",
                 method = "POST",
                 anonKey = anonKey,
                 bearerToken = session.accessToken,
-                body = payload,
+                body = fullPayloadObj.toString(),
                 extraHeaders = mapOf("Prefer" to "resolution=merge-duplicates,return=representation"),
             )
+
+            // Fall back cleanly if the optional profile_identity SQL migration hasn't been run yet.
+            if (code !in 200..299 && isMissingColumnError(code, body)) {
+                val fallback = executeHttp(
+                    url = "$baseUrl/rest/v1/profiles?on_conflict=id",
+                    method = "POST",
+                    anonKey = anonKey,
+                    bearerToken = session.accessToken,
+                    body = corePayloadObj.toString(),
+                    extraHeaders = mapOf("Prefer" to "resolution=merge-duplicates,return=representation"),
+                )
+                code = fallback.first
+                body = fallback.second
+            }
+
             if (code in 200..299) {
+                syncProfileToAuthMetadata(baseUrl, anonKey, session.accessToken, normalizedProfile)
+                val userMeta = buildMetadataJson(normalizedProfile)
                 val arr = runCatching { JSONArray(body) }.getOrNull()
                 if (arr != null && arr.length() > 0) {
-                    AuthResult.Success(parseProfile(arr.getJSONObject(0), session))
+                    val serverParsed = parseProfile(arr.getJSONObject(0), session, userMeta)
+                    AuthResult.Success(mergeLocalOverrides(serverParsed, normalizedProfile))
                 } else {
-                    AuthResult.Success(profile.copy(username = cleanHandle, profileCompleted = true))
+                    AuthResult.Success(normalizedProfile)
                 }
             } else if (body.contains("23505")) {
                 AuthResult.Error("That @username is already taken. Try another one.")
             } else {
                 AuthResult.Error(extractErrorMessage(body, "Could not save profile (HTTP $code)."))
+            }
+        }
+    }
+
+    /**
+     * Uploads an optimized JPEG profile avatar or banner into Supabase Storage (`profile-media` bucket).
+     * Returns the public image URL on success, or null if Storage bucket is not provisioned yet.
+     */
+    suspend fun uploadProfileMediaBytes(
+        session: UserSession,
+        objectPath: String,
+        jpegBytes: ByteArray,
+    ): String? {
+        val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
+        val anonKey = BuildConfig.SUPABASE_ANON_KEY.trim()
+        if (baseUrl.isEmpty() || anonKey.isEmpty() || jpegBytes.isEmpty()) return null
+
+        val cleanPath = objectPath.trimStart('/')
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val req = Request.Builder()
+                    .url("$baseUrl/storage/v1/object/profile-media/$cleanPath")
+                    .header("apikey", anonKey)
+                    .header("Authorization", "Bearer ${session.accessToken}")
+                    .header("x-upsert", "true")
+                    .header("Content-Type", "image/jpeg")
+                    .post(jpegBytes.toRequestBody("image/jpeg".toMediaType()))
+                    .build()
+
+                DirectChatClient.httpClient.newCall(req).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        "$baseUrl/storage/v1/object/public/profile-media/$cleanPath?v=${System.currentTimeMillis()}"
+                    } else {
+                        null
+                    }
+                }
+            }.getOrNull()
+        }
+    }
+
+    suspend fun removeProfileMediaObject(
+        session: UserSession,
+        objectPath: String,
+    ) {
+        val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
+        val anonKey = BuildConfig.SUPABASE_ANON_KEY.trim()
+        if (baseUrl.isEmpty() || anonKey.isEmpty()) return
+        val cleanPath = objectPath.trimStart('/')
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val req = Request.Builder()
+                    .url("$baseUrl/storage/v1/object/profile-media/$cleanPath")
+                    .header("apikey", anonKey)
+                    .header("Authorization", "Bearer ${session.accessToken}")
+                    .delete()
+                    .build()
+                DirectChatClient.httpClient.newCall(req).execute().close()
             }
         }
     }
@@ -666,32 +784,164 @@ object AuthProfileClient {
         )
     }
 
-    private fun parseProfile(obj: JSONObject, session: UserSession): UserProfile {
-        val interestsArr = obj.optJSONArray("interests")
-        val interests = buildList {
-            if (interestsArr != null) {
-                for (i in 0 until interestsArr.length()) {
-                    add(interestsArr.optString(i))
-                }
-            }
-        }
+    private fun parseProfile(
+        obj: JSONObject,
+        session: UserSession,
+        userMeta: JSONObject? = null,
+    ): UserProfile {
+        val interests = parseStringList(obj.optJSONArray("interests"))
         val rawUsername = if (obj.isNull("username")) "" else obj.optString("username", "")
         val rawEmail = obj.optString("email").ifBlank { session.email }.lowercase()
-        return UserProfile(
+        val identityMode = obj.optString("identity_mode", "public")
+        val hasAnonFlag = obj.has("anonymous_enabled")
+        val hasRevealFlag = obj.has("reveal_public_to_friends_in_stalls")
+        val base = UserProfile(
             id = obj.optString("id", session.userId),
             email = rawEmail,
             fullName = obj.optString("full_name", ""),
             username = rawUsername,
             bio = obj.optString("bio", ""),
             city = obj.optString("city", ""),
-            identityMode = obj.optString("identity_mode", "public"),
+            identityMode = identityMode,
             anonAlias = obj.optString("anon_alias", ""),
             interests = interests,
             avatarColor = obj.optString("avatar_color", "#FFCC00").ifBlank { "#FFCC00" },
+            avatarUrl = optCleanString(obj, "avatar_url"),
+            bannerUrl = optCleanString(obj, "banner_url"),
+            anonymousEnabled = if (hasAnonFlag) {
+                obj.optBoolean("anonymous_enabled", false)
+            } else {
+                identityMode == "anonymous" || identityMode == "hybrid"
+            },
+            anonBio = optCleanString(obj, "anon_bio"),
+            anonAvatarColor = optCleanString(obj, "anon_avatar_color").ifBlank { "#0D0D0D" },
+            anonAvatarUrl = optCleanString(obj, "anon_avatar_url"),
+            anonBannerUrl = optCleanString(obj, "anon_banner_url"),
+            revealPublicToFriendsInStalls = if (hasRevealFlag) {
+                obj.optBoolean("reveal_public_to_friends_in_stalls", true)
+            } else {
+                identityMode != "anonymous"
+            },
+            joinedStallIds = parseStringList(obj.optJSONArray("joined_stall_ids")),
             passkeyConfigured = obj.optBoolean("passkey_configured", false),
             biometricEnabled = obj.optBoolean("biometric_enabled", false),
             profileCompleted = obj.optBoolean("profile_completed", false),
         )
+        return mergeUserMetadata(base, userMeta)
+    }
+
+    private fun mergeUserMetadata(base: UserProfile, meta: JSONObject?): UserProfile {
+        if (meta == null) return base
+        val metaJoined = parseStringList(meta.optJSONArray("joined_stall_ids"))
+        return base.copy(
+            avatarUrl = base.avatarUrl.ifBlank { optCleanString(meta, "avatar_url") },
+            bannerUrl = base.bannerUrl.ifBlank { optCleanString(meta, "banner_url") },
+            anonymousEnabled = if (meta.has("anonymous_enabled")) {
+                meta.optBoolean("anonymous_enabled", base.anonymousEnabled)
+            } else {
+                base.anonymousEnabled
+            },
+            anonAlias = base.anonAlias.ifBlank { optCleanString(meta, "anon_alias") },
+            anonBio = base.anonBio.ifBlank { optCleanString(meta, "anon_bio") },
+            anonAvatarColor = if (base.anonAvatarColor != "#0D0D0D") {
+                base.anonAvatarColor
+            } else {
+                optCleanString(meta, "anon_avatar_color").ifBlank { "#0D0D0D" }
+            },
+            anonAvatarUrl = base.anonAvatarUrl.ifBlank { optCleanString(meta, "anon_avatar_url") },
+            anonBannerUrl = base.anonBannerUrl.ifBlank { optCleanString(meta, "anon_banner_url") },
+            revealPublicToFriendsInStalls = if (meta.has("reveal_public_to_friends_in_stalls")) {
+                meta.optBoolean("reveal_public_to_friends_in_stalls", base.revealPublicToFriendsInStalls)
+            } else {
+                base.revealPublicToFriendsInStalls
+            },
+            joinedStallIds = base.joinedStallIds.ifEmpty { metaJoined },
+        )
+    }
+
+    private fun mergeLocalOverrides(server: UserProfile, local: UserProfile): UserProfile = server.copy(
+        avatarUrl = server.avatarUrl.ifBlank { local.avatarUrl },
+        bannerUrl = server.bannerUrl.ifBlank { local.bannerUrl },
+        anonymousEnabled = local.anonymousEnabled,
+        anonAlias = local.anonAlias,
+        anonBio = local.anonBio,
+        anonAvatarColor = local.anonAvatarColor,
+        anonAvatarUrl = local.anonAvatarUrl,
+        anonBannerUrl = local.anonBannerUrl,
+        revealPublicToFriendsInStalls = local.revealPublicToFriendsInStalls,
+        joinedStallIds = local.joinedStallIds,
+    )
+
+    private fun parseStringList(arr: JSONArray?): List<String> = buildList {
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val value = arr.optString(i).trim()
+                if (value.isNotEmpty()) add(value)
+            }
+        }
+    }
+
+    private fun optCleanString(obj: JSONObject, key: String): String =
+        if (obj.isNull(key)) "" else obj.optString(key, "")
+
+    private fun isMissingColumnError(code: Int, body: String): Boolean {
+        if (code !in 400..499) return false
+        val upper = body.uppercase()
+        return upper.contains("PGRST204") ||
+            upper.contains("42703") ||
+            upper.contains("COULD NOT FIND") ||
+            upper.contains("COLUMN")
+    }
+
+    private fun fetchAuthUserMetadata(
+        baseUrl: String,
+        anonKey: String,
+        accessToken: String,
+    ): JSONObject? = runCatching {
+        val (code, body) = executeHttp(
+            url = "$baseUrl/auth/v1/user",
+            method = "GET",
+            anonKey = anonKey,
+            bearerToken = accessToken,
+        )
+        if (code in 200..299) {
+            JSONObject(body).optJSONObject("user_metadata")
+        } else {
+            null
+        }
+    }.getOrNull()
+
+    private fun buildMetadataJson(profile: UserProfile): JSONObject {
+        val stallsArr = JSONArray().apply { profile.joinedStallIds.distinct().forEach { put(it) } }
+        return JSONObject()
+            .put("avatar_url", profile.avatarUrl)
+            .put("banner_url", profile.bannerUrl)
+            .put("anonymous_enabled", profile.anonymousEnabled)
+            .put("anon_alias", profile.anonAlias)
+            .put("anon_bio", profile.anonBio)
+            .put("anon_avatar_color", profile.anonAvatarColor)
+            .put("anon_avatar_url", profile.anonAvatarUrl)
+            .put("anon_banner_url", profile.anonBannerUrl)
+            .put("reveal_public_to_friends_in_stalls", profile.revealPublicToFriendsInStalls)
+            .put("joined_stall_ids", stallsArr)
+    }
+
+    private fun syncProfileToAuthMetadata(
+        baseUrl: String,
+        anonKey: String,
+        accessToken: String,
+        profile: UserProfile,
+    ) {
+        runCatching {
+            val payload = JSONObject().put("data", buildMetadataJson(profile)).toString()
+            executeHttp(
+                url = "$baseUrl/auth/v1/user",
+                method = "PUT",
+                anonKey = anonKey,
+                bearerToken = accessToken,
+                body = payload,
+            )
+        }
     }
 
     private fun extractErrorMessage(body: String, fallback: String): String {

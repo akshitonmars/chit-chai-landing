@@ -2,6 +2,7 @@ package com.chitchai.app.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,10 +44,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -53,6 +57,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.chitchai.app.data.ProfileMediaSlot
+import com.chitchai.app.data.UserProfile
+import com.chitchai.app.data.rememberProfileSlotBitmap
 import com.chitchai.app.ui.theme.ChitAccent
 import com.chitchai.app.ui.theme.ChitAccentText
 import com.chitchai.app.ui.theme.ChitTextPrimary
@@ -81,6 +88,7 @@ internal fun ChitChaiBottomBar(
     profileIsOpen: Boolean,
     liquidState: LiquidState,
     unreadChatCount: Int = 0,
+    profile: UserProfile? = null,
     onSelectTab: (AppTab) -> Unit,
     onOpenProfile: () -> Unit,
     modifier: Modifier = Modifier,
@@ -266,6 +274,18 @@ internal fun ChitChaiBottomBar(
             }
         }
 
+        val profilePhotoBitmap = rememberProfileSlotBitmap(
+            userId = profile?.id.orEmpty(),
+            slot = ProfileMediaSlot.PUBLIC_AVATAR,
+            remoteUrl = profile?.avatarUrl.orEmpty(),
+        )
+        val orbRingColor = when {
+            profileIsOpen && profilePhotoBitmap != null -> ChitAccent
+            profilePhotoBitmap != null -> Color.White.copy(alpha = 0.94f)
+            else -> Color.White.copy(alpha = 0.90f)
+        }
+        val orbRingWidth = if (profileIsOpen && profilePhotoBitmap != null) 2.2.dp else 1.2.dp
+
         Box(
             modifier = Modifier
                 .size(56.dp)
@@ -287,19 +307,34 @@ internal fun ChitChaiBottomBar(
                     saturation = 1.18f
                     tint = if (profileIsOpen) ChitAccent.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.10f)
                 }
-                .border(1.dp, Color.White.copy(alpha = 0.90f), CircleShape)
+                .border(orbRingWidth, orbRingColor, CircleShape)
+                .clip(CircleShape)
                 .clickable {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onOpenProfile()
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Person,
-                contentDescription = "Profile",
-                tint = if (profileIsOpen) ChitAccentText else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(23.dp),
-            )
+            if (profilePhotoBitmap != null) {
+                val imageBitmap = remember(profilePhotoBitmap) { profilePhotoBitmap.asImageBitmap() }
+                Image(
+                    bitmap = imageBitmap,
+                    contentDescription = "Profile",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(3.dp)
+                        .clip(CircleShape)
+                        .border(0.8.dp, Color.White.copy(alpha = 0.85f), CircleShape),
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Person,
+                    contentDescription = "Profile",
+                    tint = if (profileIsOpen) ChitAccentText else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(23.dp),
+                )
+            }
         }
     }
 }
