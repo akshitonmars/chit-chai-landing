@@ -1,6 +1,5 @@
 package com.chitchai.app.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,20 +48,18 @@ import androidx.compose.ui.unit.sp
 import com.chitchai.app.data.ChitChaiRepository
 import com.chitchai.app.ui.components.ChitCard
 import com.chitchai.app.ui.components.SectionEyebrow
-import com.chitchai.app.ui.theme.ChitAccent
 import com.chitchai.app.ui.theme.ChitAccentText
-import com.chitchai.app.ui.theme.ChitBackground
-import com.chitchai.app.ui.theme.ChitBorderStrong
-import com.chitchai.app.ui.theme.ChitBorderSubtle
 import com.chitchai.app.ui.theme.ChitSuccess
-import com.chitchai.app.ui.theme.ChitSurface
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
+import com.chitchai.app.ui.theme.chitFrostedGlass
+import io.github.fletchmckee.liquid.LiquidState
 import kotlin.math.roundToInt
 
 @Composable
 fun DiscoverScreen(
     contentPadding: PaddingValues,
+    liquidState: LiquidState? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     var selectedStallId by rememberSaveable { mutableStateOf(ChitChaiRepository.discoverStalls.first().id) }
@@ -73,7 +69,7 @@ fun DiscoverScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(contentPadding)
-            .padding(horizontal = 20.dp, vertical = 20.dp),
+            .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -90,8 +86,11 @@ fun DiscoverScreen(
             )
         }
 
-        // Stylized Generalized Location Map
-        ChitCard(borderColor = ChitBorderStrong) {
+        // Stylized Generalized Location Map inside a real Liquid Glass panel
+        ChitCard(
+            liquidState = liquidState,
+            highlighted = true,
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -99,7 +98,7 @@ fun DiscoverScreen(
             ) {
                 Text(
                     text = "BROAD ZONE MAP (STYLIZED)",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                     color = ChitAccentText,
                 )
                 Text(
@@ -114,15 +113,14 @@ fun DiscoverScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(220.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(ChitBackground)
-                    .border(1.dp, ChitBorderSubtle, RoundedCornerShape(14.dp)),
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.62f))
+                    .border(1.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(16.dp)),
             ) {
                 val widthPx = constraints.maxWidth.toFloat()
                 val heightPx = constraints.maxHeight.toFloat()
 
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    // Subtle grid lines for light map canvas
                     val gridStep = 36.dp.toPx()
                     var x = gridStep
                     while (x < size.width) {
@@ -145,11 +143,10 @@ fun DiscoverScreen(
                         y += gridStep
                     }
 
-                    // Broad proximity rings (conceptual only)
                     val center = Offset(size.width * 0.5f, size.height * 0.5f)
                     val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 10f))
                     drawCircle(
-                        color = ChitAccentText.copy(alpha = 0.22f),
+                        color = ChitAccentText.copy(alpha = 0.24f),
                         radius = size.minDimension * 0.28f,
                         center = center,
                         style = Stroke(width = 1.5f, pathEffect = dash),
@@ -174,12 +171,10 @@ fun DiscoverScreen(
                                     y = (heightPx * stall.pinY).roundToInt() - pinSizePx,
                                 )
                             }
-                            .clip(CircleShape)
-                            .background(if (isSelected) ChitAccent else ChitSurface)
-                            .border(
-                                width = 1.5.dp,
-                                color = if (isSelected) ChitTextPrimary else ChitBorderStrong,
+                            .chitFrostedGlass(
                                 shape = CircleShape,
+                                accentFill = isSelected,
+                                elevation = if (isSelected) 7.dp else 3.dp,
                             )
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -210,25 +205,25 @@ fun DiscoverScreen(
             }
         }
 
-        // Synchronized Stall Cards
+        // Synchronized Frosted Glass Stall Cards
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ChitChaiRepository.discoverStalls.forEach { stall ->
                 val selected = stall.id == selectedStallId
-                Surface(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .chitFrostedGlass(
+                            shape = RoundedCornerShape(22.dp),
+                            highlighted = selected,
+                            elevation = if (selected) 8.dp else 4.dp,
+                        )
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             selectedStallId = stall.id
-                        },
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (selected) ChitSurface else ChitBackground,
-                    border = BorderStroke(
-                        1.dp,
-                        if (selected) ChitAccent else ChitBorderSubtle,
-                    ),
+                        }
+                        .padding(16.dp),
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,

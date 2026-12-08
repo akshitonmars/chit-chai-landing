@@ -89,4 +89,28 @@ class DirectChatModelsTest {
         assertEquals("client-fail", merged[1].id)
         assertEquals(MessageDeliveryStatus.FAILED, merged[1].deliveryStatus)
     }
+
+    @Test
+    fun upsertPreservesReadReceiptWhenBroadcastOrCommitLacksReadAt() {
+        val readMsg = DirectMessage(
+            id = "server-42",
+            conversationId = "conv-1",
+            senderId = "user-a",
+            recipientId = "user-b",
+            body = "Seen already",
+            clientMsgId = "c-42",
+            createdAt = "2026-12-07T18:24:00Z",
+            readAt = "2026-12-07T18:24:10Z",
+            deliveryStatus = MessageDeliveryStatus.READ,
+        )
+        val staleUpdate = readMsg.copy(
+            readAt = null,
+            deliveryStatus = MessageDeliveryStatus.SENT,
+        )
+
+        val merged = upsertSingleMessage(listOf(readMsg), staleUpdate)
+        assertEquals(1, merged.size)
+        assertEquals(MessageDeliveryStatus.READ, merged.first().deliveryStatus)
+        assertEquals("2026-12-07T18:24:10Z", merged.first().readAt)
+    }
 }

@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -54,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chitchai.app.ui.theme.ChitAccent
 import com.chitchai.app.ui.theme.ChitAccentText
+import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
 import io.github.fletchmckee.liquid.LiquidState
 import io.github.fletchmckee.liquid.liquid
@@ -74,6 +76,7 @@ internal fun ChitChaiBottomBar(
     currentTab: AppTab,
     profileIsOpen: Boolean,
     liquidState: LiquidState,
+    unreadChatCount: Int = 0,
     onSelectTab: (AppTab) -> Unit,
     onOpenProfile: () -> Unit,
     modifier: Modifier = Modifier,
@@ -208,12 +211,34 @@ internal fun ChitChaiBottomBar(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.label,
-                            tint = if (selected) ChitAccentText else ChitTextSecondary,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                                tint = if (selected) ChitAccentText else ChitTextSecondary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            if (tab == AppTab.CHAT && unreadChatCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .offset(x = 7.dp, y = (-3).dp)
+                                        .clip(CircleShape)
+                                        .background(ChitAccent)
+                                        .border(1.dp, Color.White, CircleShape)
+                                        .padding(horizontal = 4.dp, vertical = 0.5.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = if (unreadChatCount > 99) "99+" else unreadChatCount.toString(),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 8.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        color = ChitTextPrimary,
+                                    )
+                                }
+                            }
+                        }
                         Text(
                             text = tab.label,
                             maxLines = 1,

@@ -34,7 +34,6 @@ import com.chitchai.app.data.UserProfile
 import com.chitchai.app.data.UserSession
 import com.chitchai.app.ui.theme.ChitAccent
 import com.chitchai.app.ui.theme.ChitAccentText
-import com.chitchai.app.ui.theme.ChitBorderStrong
 import com.chitchai.app.ui.theme.ChitDanger
 import com.chitchai.app.ui.theme.ChitSuccess
 import com.chitchai.app.ui.theme.ChitTextPrimary
@@ -62,14 +61,14 @@ fun MinimalProfileForm(
 
     val colors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = ChitTextPrimary,
-        unfocusedBorderColor = ChitBorderStrong,
+        unfocusedBorderColor = Color.White.copy(alpha = 0.78f),
         focusedLabelColor = ChitTextSecondary,
         unfocusedLabelColor = ChitTextSecondary,
         focusedTextColor = ChitTextPrimary,
         unfocusedTextColor = ChitTextPrimary,
         cursorColor = ChitTextPrimary,
-        focusedContainerColor = Color.White.copy(alpha = 0.38f),
-        unfocusedContainerColor = Color.White.copy(alpha = 0.38f),
+        focusedContainerColor = Color.White.copy(alpha = 0.56f),
+        unfocusedContainerColor = Color.White.copy(alpha = 0.44f),
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -84,7 +83,7 @@ fun MinimalProfileForm(
             placeholder = { Text("Your name") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            shape = RoundedCornerShape(15.dp),
+            shape = RoundedCornerShape(16.dp),
             colors = colors,
         )
         OutlinedTextField(
@@ -126,7 +125,7 @@ fun MinimalProfileForm(
             },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            shape = RoundedCornerShape(15.dp),
+            shape = RoundedCornerShape(16.dp),
             colors = colors,
         )
         if (handleHint.isNotBlank()) {
@@ -151,7 +150,7 @@ fun MinimalProfileForm(
             placeholder = { Text("e.g. Chandigarh") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            shape = RoundedCornerShape(15.dp),
+            shape = RoundedCornerShape(16.dp),
             colors = colors,
         )
         OutlinedTextField(
@@ -162,7 +161,7 @@ fun MinimalProfileForm(
             placeholder = { Text("A short intro for Stalls") },
             minLines = 2,
             maxLines = 3,
-            shape = RoundedCornerShape(15.dp),
+            shape = RoundedCornerShape(16.dp),
             colors = colors,
         )
         Text(
@@ -215,7 +214,7 @@ fun MinimalProfileForm(
             },
             enabled = !saving,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(15.dp),
+            shape = RoundedCornerShape(18.dp),
             colors = ButtonDefaults.buttonColors(containerColor = ChitAccent, contentColor = ChitTextPrimary),
             contentPadding = PaddingValues(vertical = 14.dp),
         ) {

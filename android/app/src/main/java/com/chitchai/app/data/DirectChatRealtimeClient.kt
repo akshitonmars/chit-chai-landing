@@ -13,13 +13,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 enum class RealtimeConnectionState {
@@ -33,21 +36,27 @@ sealed interface ChatRealtimeEvent {
     data class ConversationRead(val conversationId: String, val readerId: String, val readAt: String) : ChatRealtimeEvent
     data class TypingReceived(val conversationId: String, val senderId: String) : ChatRealtimeEvent
     data object InboxSyncRequested : ChatRealtimeEvent
+    data class ThreadSyncRequested(val conversationId: String) : ChatRealtimeEvent
 }
 
 /**
- * Persistent Supabase Realtime Phoenix v1 WebSocket client for sub-50ms direct messaging,
- * live typing indicators, read receipts, and Postgres Changes backup synchronization.
+ * Persistent Supabase Realtime Phoenix v1 WebSocket + REST Broadcast client for instant
+ * 1-on-1 direct messaging, live typing indicators, read receipts, and automatic Postgres sync.
  */
 class DirectChatRealtimeClient {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val refCounter = AtomicInteger(1)
+    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+    private val joinedTopics = ConcurrentHashMap.newKeySet<String>()
 
     private val _connectionState = MutableStateFlow(RealtimeConnectionState.DISCONNECTED)
     val connectionState: StateFlow<RealtimeConnectionState> = _connectionState.asStateFlow()
 
     private val _events = MutableSharedFlow<ChatRealtimeEvent>(extraBufferCapacity = 64)
     val events: SharedFlow<ChatRealtimeEvent> = _events.asSharedFlow()
+
+    @Volatile
+    var onRefreshSession: (suspend (Boolean) -> UserSession?)? = null
 
     @Volatile
     private var currentSession: UserSession? = null
@@ -61,8 +70,19 @@ class DirectChatRealtimeClient {
     @Volatile
     private var shouldStayConnected = false
 
+    @Volatile
+    private var pendingHeartbeatRef: String? = null
+
+    @Volatile
+    private var inboxJoinRef: String? = null
+
+    @Volatile
+    private var dmJoinRef: String? = null
+
     private var heartbeatJob: Job? = null
+    private var heartbeatTimeoutJob: Job? = null
     private var reconnectJob: Job? = null
+    private var connectJob: Job? = null
     private var reconnectAttempt = 0
 
     fun connect(session: UserSession) {
@@ -84,7 +104,22 @@ class DirectChatRealtimeClient {
         if (previousUser != session.userId) {
             tearDownSocket()
         }
-        openWebSocket()
+        launchOpenWebSocket()
+    }
+
+    fun ensureConnected(session: UserSession) {
+        currentSession = session
+        shouldStayConnected = true
+        if (socket == null || _connectionState.value == RealtimeConnectionState.DISCONNECTED) {
+            reconnectAttempt = 0
+            reconnectJob?.cancel()
+            launchOpenWebSocket()
+        } else {
+            _events.tryEmit(ChatRealtimeEvent.InboxSyncRequested)
+            activeConversationId?.let { convId ->
+                _events.tryEmit(ChatRealtimeEvent.ThreadSyncRequested(convId))
+            }
+        }
     }
 
     fun updateSessionToken(session: UserSession) {
@@ -98,16 +133,20 @@ class DirectChatRealtimeClient {
         val previous = activeConversationId
         if (previous == conversationId) return
         if (previous != null) {
-            sendLeave("realtime:dm:$previous")
+            val prevTopic = "realtime:dm:$previous"
+            joinedTopics.remove(prevTopic)
+            sendLeave(prevTopic)
         }
         activeConversationId = conversationId
-        if (conversationId != null && _connectionState.value == RealtimeConnectionState.CONNECTED) {
+        if (conversationId != null && socket != null &&
+            (_connectionState.value == RealtimeConnectionState.CONNECTED ||
+                _connectionState.value == RealtimeConnectionState.CONNECTING)
+        ) {
             joinConversationChannel(conversationId)
         }
     }
 
     fun broadcastMessage(message: DirectMessage) {
-        if (_connectionState.value != RealtimeConnectionState.CONNECTED) return
         val payloadObj = JSONObject()
             .put("id", message.id)
             .put("conversation_id", message.conversationId)
@@ -117,22 +156,35 @@ class DirectChatRealtimeClient {
             .put("client_msg_id", message.clientMsgId)
             .put("created_at", message.createdAt)
 
-        sendBroadcast(
-            topic = "realtime:dm:${message.conversationId}",
-            eventName = "dm_message",
-            data = payloadObj,
+        val dmTopic = "realtime:dm:${message.conversationId}"
+        val dmJoinedOverWs = socket != null &&
+            _connectionState.value == RealtimeConnectionState.CONNECTED &&
+            joinedTopics.contains(dmTopic)
+
+        if (dmJoinedOverWs) {
+            sendBroadcast(
+                topic = dmTopic,
+                eventName = "dm_message",
+                data = payloadObj,
+            )
+        }
+
+        // Recipient's inbox topic is not joined by the sender, so deliver via Supabase
+        // Realtime REST broadcast (and include dm subtopic if WS join is still settling).
+        val restMessages = mutableListOf<Triple<String, String, JSONObject>>(
+            Triple("inbox:${message.recipientId}", "inbox_message", payloadObj)
         )
-        sendBroadcast(
-            topic = "realtime:inbox:${message.recipientId}",
-            eventName = "inbox_message",
-            data = payloadObj,
-        )
+        if (!dmJoinedOverWs) {
+            restMessages.add(Triple("dm:${message.conversationId}", "dm_message", payloadObj))
+        }
+        sendBroadcastBatchOverRest(restMessages)
     }
 
     fun broadcastTyping(conversationId: String, senderId: String) {
-        if (_connectionState.value != RealtimeConnectionState.CONNECTED) return
+        val dmTopic = "realtime:dm:$conversationId"
+        if (_connectionState.value != RealtimeConnectionState.CONNECTED || !joinedTopics.contains(dmTopic)) return
         sendBroadcast(
-            topic = "realtime:dm:$conversationId",
+            topic = dmTopic,
             eventName = "typing",
             data = JSONObject()
                 .put("conversation_id", conversationId)
@@ -141,9 +193,10 @@ class DirectChatRealtimeClient {
     }
 
     fun broadcastRead(conversationId: String, readerId: String, readAtIso: String) {
-        if (_connectionState.value != RealtimeConnectionState.CONNECTED) return
+        val dmTopic = "realtime:dm:$conversationId"
+        if (_connectionState.value != RealtimeConnectionState.CONNECTED || !joinedTopics.contains(dmTopic)) return
         sendBroadcast(
-            topic = "realtime:dm:$conversationId",
+            topic = dmTopic,
             eventName = "read_receipt",
             data = JSONObject()
                 .put("conversation_id", conversationId)
@@ -156,14 +209,31 @@ class DirectChatRealtimeClient {
         shouldStayConnected = false
         activeConversationId = null
         currentSession = null
+        connectJob?.cancel()
+        connectJob = null
         reconnectJob?.cancel()
         reconnectJob = null
         tearDownSocket()
         _connectionState.value = RealtimeConnectionState.DISCONNECTED
     }
 
-    private fun openWebSocket() {
-        val session = currentSession ?: return
+    private fun launchOpenWebSocket(forceRefreshToken: Boolean = false) {
+        connectJob?.cancel()
+        connectJob = scope.launch {
+            val baseSess = currentSession ?: return@launch
+            val nowSec = System.currentTimeMillis() / 1000L
+            val tokenExpiringSoon = baseSess.expiresAtEpochSec > 0L && nowSec > baseSess.expiresAtEpochSec - 90L
+            val freshSess = if (forceRefreshToken || tokenExpiringSoon) {
+                onRefreshSession?.invoke(forceRefreshToken)?.also { currentSession = it } ?: baseSess
+            } else {
+                baseSess
+            }
+            if (!shouldStayConnected) return@launch
+            openWebSocketWithSession(freshSess)
+        }
+    }
+
+    private fun openWebSocketWithSession(session: UserSession) {
         val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
         val anonKey = BuildConfig.SUPABASE_ANON_KEY.trim()
         if (baseUrl.isEmpty() || anonKey.isEmpty()) return
@@ -184,9 +254,10 @@ class DirectChatRealtimeClient {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (socket !== webSocket) return
                 reconnectAttempt = 0
-                _connectionState.value = RealtimeConnectionState.CONNECTED
+                joinedTopics.clear()
                 startHeartbeat()
-                joinInboxChannel(session)
+                val latestSession = currentSession ?: session
+                joinInboxChannel(latestSession)
                 activeConversationId?.let(::joinConversationChannel)
             }
 
@@ -214,6 +285,12 @@ class DirectChatRealtimeClient {
     private fun handleDisconnected() {
         heartbeatJob?.cancel()
         heartbeatJob = null
+        heartbeatTimeoutJob?.cancel()
+        heartbeatTimeoutJob = null
+        pendingHeartbeatRef = null
+        inboxJoinRef = null
+        dmJoinRef = null
+        joinedTopics.clear()
         socket = null
         _connectionState.value = RealtimeConnectionState.DISCONNECTED
         if (shouldStayConnected && currentSession != null) {
@@ -221,7 +298,7 @@ class DirectChatRealtimeClient {
         }
     }
 
-    private fun scheduleReconnect() {
+    private fun scheduleReconnect(forceRefreshToken: Boolean = false) {
         if (reconnectJob?.isActive == true) return
         val delaysMs = longArrayOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L)
         val waitMs = delaysMs[reconnectAttempt.coerceAtMost(delaysMs.lastIndex)]
@@ -229,21 +306,34 @@ class DirectChatRealtimeClient {
         reconnectJob = scope.launch {
             delay(waitMs)
             if (shouldStayConnected && currentSession != null && socket == null) {
-                openWebSocket()
+                launchOpenWebSocket(forceRefreshToken = forceRefreshToken)
             }
         }
     }
 
     private fun startHeartbeat() {
         heartbeatJob?.cancel()
+        heartbeatTimeoutJob?.cancel()
+        pendingHeartbeatRef = null
         heartbeatJob = scope.launch {
             while (shouldStayConnected && socket != null) {
                 delay(25_000L)
-                sendFrame(
+                if (!shouldStayConnected || socket == null) break
+                val hbRef = sendFrame(
                     topic = "phoenix",
                     event = "heartbeat",
                     payload = JSONObject(),
                 )
+                pendingHeartbeatRef = hbRef
+                heartbeatTimeoutJob?.cancel()
+                heartbeatTimeoutJob = scope.launch {
+                    delay(10_000L)
+                    if (pendingHeartbeatRef == hbRef && shouldStayConnected) {
+                        tearDownSocket()
+                        _connectionState.value = RealtimeConnectionState.DISCONNECTED
+                        scheduleReconnect()
+                    }
+                }
             }
         }
     }
@@ -259,19 +349,33 @@ class DirectChatRealtimeClient {
             )
             .put(
                 JSONObject()
+                    .put("event", "INSERT")
+                    .put("schema", "public")
+                    .put("table", "direct_messages")
+                    .put("filter", "sender_id=eq.${session.userId}")
+            )
+            .put(
+                JSONObject()
                     .put("event", "UPDATE")
                     .put("schema", "public")
                     .put("table", "direct_messages")
                     .put("filter", "sender_id=eq.${session.userId}")
             )
+            .put(
+                JSONObject()
+                    .put("event", "UPDATE")
+                    .put("schema", "public")
+                    .put("table", "direct_messages")
+                    .put("filter", "recipient_id=eq.${session.userId}")
+            )
 
         val config = JSONObject()
             .put("broadcast", JSONObject().put("ack", false).put("self", false))
-            .put("presence", JSONObject().put("key", ""))
+            .put("presence", JSONObject().put("key", "").put("enabled", false))
             .put("private", false)
             .put("postgres_changes", pgFilters)
 
-        sendFrame(
+        inboxJoinRef = sendFrame(
             topic = "realtime:inbox:${session.userId}",
             event = "phx_join",
             payload = JSONObject()
@@ -284,10 +388,10 @@ class DirectChatRealtimeClient {
         val session = currentSession ?: return
         val config = JSONObject()
             .put("broadcast", JSONObject().put("ack", false).put("self", false))
-            .put("presence", JSONObject().put("key", ""))
+            .put("presence", JSONObject().put("key", "").put("enabled", false))
             .put("private", false)
 
-        sendFrame(
+        dmJoinRef = sendFrame(
             topic = "realtime:dm:$conversationId",
             event = "phx_join",
             payload = JSONObject()
@@ -313,26 +417,117 @@ class DirectChatRealtimeClient {
         sendFrame(topic = topic, event = "broadcast", payload = payload)
     }
 
+    private fun sendBroadcastBatchOverRest(items: List<Triple<String, String, JSONObject>>) {
+        val session = currentSession ?: return
+        val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
+        val anonKey = BuildConfig.SUPABASE_ANON_KEY.trim()
+        if (baseUrl.isEmpty() || anonKey.isEmpty() || items.isEmpty()) return
+
+        scope.launch {
+            runCatching {
+                val activeSess = onRefreshSession?.invoke(false)?.also { currentSession = it } ?: session
+                val messagesArr = JSONArray()
+                items.forEach { (subTopic, eventName, data) ->
+                    messagesArr.put(
+                        JSONObject()
+                            .put("topic", subTopic)
+                            .put("event", eventName)
+                            .put("payload", data)
+                            .put("private", false)
+                    )
+                }
+                val body = JSONObject().put("messages", messagesArr).toString()
+                val req = Request.Builder()
+                    .url("$baseUrl/realtime/v1/api/broadcast")
+                    .header("apikey", anonKey)
+                    .header("Authorization", "Bearer ${activeSess.accessToken}")
+                    .header("Content-Type", "application/json")
+                    .post(body.toRequestBody(jsonMediaType))
+                    .build()
+                DirectChatClient.httpClient.newCall(req).execute().close()
+            }
+        }
+    }
+
     private fun sendLeave(topic: String) {
         sendFrame(topic = topic, event = "phx_leave", payload = JSONObject())
     }
 
-    private fun sendFrame(topic: String, event: String, payload: JSONObject) {
+    private fun sendFrame(topic: String, event: String, payload: JSONObject): String {
+        val ref = refCounter.getAndIncrement().toString()
         val frame = JSONObject()
             .put("topic", topic)
             .put("event", event)
             .put("payload", payload)
-            .put("ref", refCounter.getAndIncrement().toString())
+            .put("ref", ref)
             .toString()
         socket?.send(frame)
+        return ref
     }
 
     private fun handleIncomingFrame(rawText: String) {
         val frame = runCatching { JSONObject(rawText) }.getOrNull() ?: return
+        val topic = frame.optString("topic", "")
         val event = frame.optString("event", "")
+        val ref = frame.optString("ref", "")
         val payload = frame.optJSONObject("payload") ?: return
 
         when (event) {
+            "phx_reply" -> {
+                val status = payload.optString("status", "")
+                if (topic == "phoenix" && ref == pendingHeartbeatRef) {
+                    pendingHeartbeatRef = null
+                    heartbeatTimeoutJob?.cancel()
+                    return
+                }
+                if (status == "ok") {
+                    if (topic.startsWith("realtime:inbox:") && (ref == inboxJoinRef || inboxJoinRef == null)) {
+                        joinedTopics.add(topic)
+                        _connectionState.value = RealtimeConnectionState.CONNECTED
+                        _events.tryEmit(ChatRealtimeEvent.InboxSyncRequested)
+                        activeConversationId?.let { convId ->
+                            _events.tryEmit(ChatRealtimeEvent.ThreadSyncRequested(convId))
+                        }
+                    } else if (topic.startsWith("realtime:dm:")) {
+                        joinedTopics.add(topic)
+                        val convId = topic.removePrefix("realtime:dm:")
+                        if (convId.isNotBlank()) {
+                            _events.tryEmit(ChatRealtimeEvent.ThreadSyncRequested(convId))
+                        }
+                    }
+                } else if (status == "error") {
+                    joinedTopics.remove(topic)
+                    val responseStr = payload.optJSONObject("response")?.toString().orEmpty()
+                    val isAuthError = responseStr.contains("jwt", ignoreCase = true) ||
+                        responseStr.contains("token", ignoreCase = true) ||
+                        responseStr.contains("expired", ignoreCase = true) ||
+                        responseStr.contains("unauthorized", ignoreCase = true)
+                    if (topic.startsWith("realtime:inbox:")) {
+                        tearDownSocket()
+                        _connectionState.value = RealtimeConnectionState.DISCONNECTED
+                        if (shouldStayConnected) {
+                            scheduleReconnect(forceRefreshToken = isAuthError)
+                        }
+                    }
+                }
+            }
+
+            "phx_error", "phx_close" -> {
+                joinedTopics.remove(topic)
+                if (topic.startsWith("realtime:inbox:")) {
+                    tearDownSocket()
+                    _connectionState.value = RealtimeConnectionState.DISCONNECTED
+                    if (shouldStayConnected) {
+                        scheduleReconnect(forceRefreshToken = true)
+                    }
+                } else if (topic.startsWith("realtime:dm:")) {
+                    val convId = topic.removePrefix("realtime:dm:")
+                    if (convId == activeConversationId && _connectionState.value == RealtimeConnectionState.CONNECTED) {
+                        joinConversationChannel(convId)
+                    }
+                }
+            }
+
             "broadcast" -> {
                 val broadcastEvent = payload.optString("event", "")
                 val inner = payload.optJSONObject("payload") ?: return
@@ -388,6 +583,12 @@ class DirectChatRealtimeClient {
     private fun tearDownSocket() {
         heartbeatJob?.cancel()
         heartbeatJob = null
+        heartbeatTimeoutJob?.cancel()
+        heartbeatTimeoutJob = null
+        pendingHeartbeatRef = null
+        inboxJoinRef = null
+        dmJoinRef = null
+        joinedTopics.clear()
         val oldSocket = socket
         socket = null
         oldSocket?.close(1000, "Reset")

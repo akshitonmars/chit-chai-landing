@@ -1,8 +1,14 @@
 package com.chitchai.app.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,10 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PersonSearch
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,9 +43,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,18 +56,26 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.chitchai.app.data.ChatRealtimeEvent
 import com.chitchai.app.data.ChatResult
 import com.chitchai.app.data.ChatTimeFormatter
@@ -73,19 +86,23 @@ import com.chitchai.app.data.DirectConversation
 import com.chitchai.app.data.LocalChatCache
 import com.chitchai.app.data.RealtimeConnectionState
 import com.chitchai.app.data.UserSession
-import com.chitchai.app.ui.theme.ChitAccent
-import com.chitchai.app.ui.theme.ChitAccentMuted
 import com.chitchai.app.ui.theme.ChitAccentText
-import com.chitchai.app.ui.theme.ChitBackground
-import com.chitchai.app.ui.theme.ChitBorderStrong
-import com.chitchai.app.ui.theme.ChitBorderSubtle
+import com.chitchai.app.ui.theme.ChitAmbientBackdrop
 import com.chitchai.app.ui.theme.ChitDanger
-import com.chitchai.app.ui.theme.ChitSuccess
-import com.chitchai.app.ui.theme.ChitSurface
+import com.chitchai.app.ui.theme.ChitGlassAccentBottom
+import com.chitchai.app.ui.theme.ChitGlassAccentTop
+import com.chitchai.app.ui.theme.ChitGlassPill
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
+import com.chitchai.app.ui.theme.chitFrostedGlass
+import com.chitchai.app.ui.theme.chitLiquidGlass
+import io.github.fletchmckee.liquid.liquefiable
+import io.github.fletchmckee.liquid.rememberLiquidState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 @Composable
 fun ChatScreen(
@@ -95,14 +112,23 @@ fun ChatScreen(
     activeConversation: DirectConversation?,
     onSelectConversation: (DirectConversation?) -> Unit,
     onEnsureValidSession: suspend (Boolean) -> UserSession?,
+    onUnreadTotalChanged: (Int) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val density = LocalDensity.current
     val searchFocusRequester = remember { FocusRequester() }
     val chatCache = remember(context) { LocalChatCache(context) }
+    val syncMutex = remember { Mutex() }
 
     val connectionState by realtimeClient.connectionState.collectAsState()
+    val latestSession by rememberUpdatedState(session)
+    val latestOpenConversationId by rememberUpdatedState(activeConversation?.id)
+    val latestEnsureValidSession by rememberUpdatedState(onEnsureValidSession)
+    val latestConnectionState by rememberUpdatedState(connectionState)
+    val latestOnUnreadTotalChanged by rememberUpdatedState(onUnreadTotalChanged)
 
     var conversations by remember(session.userId) {
         mutableStateOf(chatCache.loadConversations(session.userId))
@@ -119,38 +145,104 @@ fun ChatScreen(
     var searchError by remember { mutableStateOf("") }
     var openingUserId by remember { mutableStateOf<String?>(null) }
 
-    suspend fun refreshInbox() {
-        val activeSess = onEnsureValidSession(false) ?: session
+    suspend fun fetchInboxUnlocked(silent: Boolean) {
+        val currentSess = latestSession
+        val activeSess = latestEnsureValidSession(false) ?: currentSess
         var res = DirectChatClient.listConversations(activeSess)
         if (res is ChatResult.Unauthorized) {
-            onEnsureValidSession(true)?.let { refreshed ->
+            latestEnsureValidSession(true)?.let { refreshed ->
                 res = DirectChatClient.listConversations(refreshed)
             }
         }
         when (res) {
             is ChatResult.Success -> {
-                val openId = activeConversation?.id
+                val openId = latestOpenConversationId
                 val synced = res.data.map { conv ->
                     if (conv.id == openId) conv.copy(unreadCount = 0) else conv
                 }
-                conversations = synced
-                chatCache.saveConversations(activeSess.userId, synced)
+                if (synced != conversations) {
+                    conversations = synced
+                    chatCache.saveConversations(activeSess.userId, synced)
+                }
                 inboxError = ""
             }
-            is ChatResult.SchemaNotReady -> inboxError = res.message
-            is ChatResult.Unauthorized -> inboxError = res.message
-            is ChatResult.Error -> inboxError = res.message
+            is ChatResult.SchemaNotReady -> {
+                if (!silent || conversations.isEmpty()) inboxError = res.message
+            }
+            is ChatResult.Unauthorized -> {
+                if (!silent || conversations.isEmpty()) inboxError = res.message
+            }
+            is ChatResult.Error -> {
+                if (!silent || conversations.isEmpty()) inboxError = res.message
+            }
         }
         isLoadingInbox = false
     }
 
-    LaunchedEffect(session.userId) {
-        refreshInbox()
+    suspend fun refreshInbox(silent: Boolean = true) {
+        syncMutex.withLock {
+            fetchInboxUnlocked(silent = silent)
+        }
     }
 
-    val currentOpenConversationId by rememberUpdatedState(activeConversation?.id)
+    suspend fun trySilentInboxSync() {
+        if (syncMutex.tryLock()) {
+            try {
+                fetchInboxUnlocked(silent = true)
+            } finally {
+                syncMutex.unlock()
+            }
+        }
+    }
 
-    // Live inbox updates whenever a Realtime message or Postgres change arrives.
+    LaunchedEffect(conversations, session.userId) {
+        val unreadTotal = conversations.sumOf { conv ->
+            if (conv.lastMessageSenderId != session.userId) conv.unreadCount else 0
+        }
+        latestOnUnreadTotalChanged(unreadTotal)
+    }
+
+    LaunchedEffect(session.userId) {
+        refreshInbox(silent = conversations.isNotEmpty())
+    }
+
+    // Re-sync automatically whenever Realtime connects or reconnects.
+    LaunchedEffect(connectionState, session.userId) {
+        if (connectionState == RealtimeConnectionState.CONNECTED) {
+            refreshInbox(silent = true)
+        }
+    }
+
+    // Re-sync automatically when returning to the app from background.
+    DisposableEffect(lifecycleOwner, activeConversation?.id) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && latestOpenConversationId == null) {
+                scope.launch { refreshInbox(silent = true) }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // Foreground automatic safety-net sync so chats always stay live without a refresh button.
+    LaunchedEffect(session.userId, activeConversation == null, lifecycleOwner) {
+        if (activeConversation != null) return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                val intervalMs = if (latestConnectionState == RealtimeConnectionState.CONNECTED) {
+                    4_000L
+                } else {
+                    2_000L
+                }
+                delay(intervalMs)
+                trySilentInboxSync()
+            }
+        }
+    }
+
+    // Live inbox updates whenever a Realtime broadcast or Postgres change arrives.
     LaunchedEffect(session.userId) {
         realtimeClient.events.collect { event ->
             when (event) {
@@ -159,13 +251,19 @@ fun ChatScreen(
                     val existingIdx = conversations.indexOfFirst { it.id == msg.conversationId }
                     if (existingIdx >= 0) {
                         val existing = conversations[existingIdx]
-                        val isViewingThis = currentOpenConversationId == msg.conversationId
+                        val isViewingThis = latestOpenConversationId == msg.conversationId
                         val shouldIncrementUnread = !isViewingThis && msg.senderId != session.userId
                         val updatedConv = existing.copy(
                             lastMessageText = msg.body,
                             lastMessageSenderId = msg.senderId,
                             lastMessageAt = msg.createdAt,
-                            unreadCount = if (isViewingThis) 0 else if (shouldIncrementUnread) existing.unreadCount + 1 else existing.unreadCount,
+                            unreadCount = if (isViewingThis) {
+                                0
+                            } else if (shouldIncrementUnread) {
+                                existing.unreadCount + 1
+                            } else {
+                                existing.unreadCount
+                            },
                         )
                         val reordered = buildList {
                             add(updatedConv)
@@ -176,10 +274,15 @@ fun ChatScreen(
                         conversations = reordered
                         chatCache.saveConversations(session.userId, reordered)
                     } else {
-                        refreshInbox()
+                        refreshInbox(silent = true)
                     }
                 }
-                is ChatRealtimeEvent.InboxSyncRequested -> refreshInbox()
+                is ChatRealtimeEvent.InboxSyncRequested -> refreshInbox(silent = true)
+                is ChatRealtimeEvent.ThreadSyncRequested -> {
+                    if (latestOpenConversationId == null) {
+                        refreshInbox(silent = true)
+                    }
+                }
                 is ChatRealtimeEvent.ConversationRead, is ChatRealtimeEvent.TypingReceived -> Unit
             }
         }
@@ -198,10 +301,10 @@ fun ChatScreen(
         if (searchQuery.isNotBlank()) {
             delay(220L)
         }
-        val activeSess = onEnsureValidSession(false) ?: session
+        val activeSess = latestEnsureValidSession(false) ?: session
         var res = DirectChatClient.searchUsers(activeSess, searchQuery)
         if (res is ChatResult.Unauthorized) {
-            onEnsureValidSession(true)?.let { refreshed ->
+            latestEnsureValidSession(true)?.let { refreshed ->
                 res = DirectChatClient.searchUsers(refreshed, searchQuery)
             }
         }
@@ -260,10 +363,10 @@ fun ChatScreen(
         openingUserId = user.id
         searchError = ""
         scope.launch {
-            val activeSess = onEnsureValidSession(false) ?: session
+            val activeSess = latestEnsureValidSession(false) ?: session
             var res = DirectChatClient.getOrCreateConversation(activeSess, user.id)
             if (res is ChatResult.Unauthorized) {
-                onEnsureValidSession(true)?.let { refreshed ->
+                latestEnsureValidSession(true)?.let { refreshed ->
                     res = DirectChatClient.getOrCreateConversation(refreshed, user.id)
                 }
             }
@@ -298,7 +401,7 @@ fun ChatScreen(
             },
             onBack = {
                 onSelectConversation(null)
-                scope.launch { refreshInbox() }
+                scope.launch { refreshInbox(silent = true) }
             },
         )
         return
@@ -320,226 +423,109 @@ fun ChatScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(contentPadding)
-            .padding(horizontal = 20.dp),
-    ) {
-        Spacer(modifier = Modifier.height(14.dp))
+    val inboxLiquidState = rememberLiquidState()
+    var floatingHeaderHeightPx by remember { mutableIntStateOf(0) }
+    val floatingHeaderHeightDp = with(density) { floatingHeaderHeightPx.toDp() }
+    val statusTopPadding = (contentPadding.calculateTopPadding() - 8.dp).coerceAtLeast(10.dp)
+    val bottomDockClearance = contentPadding.calculateBottomPadding()
+    val listTopPadding = if (floatingHeaderHeightDp > 0.dp) {
+        floatingHeaderHeightDp + 8.dp
+    } else {
+        statusTopPadding + 148.dp
+    }
 
-        // Header Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "Chats",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = ChitTextPrimary,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ConnectionDot(connectionState = connectionState)
-                    Text(
-                        text = when (connectionState) {
-                            RealtimeConnectionState.CONNECTED -> "Live · Direct messages"
-                            RealtimeConnectionState.CONNECTING -> "Connecting…"
-                            RealtimeConnectionState.DISCONNECTED -> "Direct messages"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = ChitTextSecondary,
-                    )
-                }
-            }
-
-            IconButton(
-                onClick = {
-                    isLoadingInbox = conversations.isEmpty()
-                    scope.launch { refreshInbox() }
-                },
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Refresh,
-                    contentDescription = "Refresh chats",
-                    tint = ChitTextSecondary,
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // User Search Bar
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it.take(40) },
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Sampling plane: ambient backdrop + edge-to-edge scrolling list that glides behind
+        // both the top floating Liquid Glass header/search bar and the bottom Liquid Glass dock.
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(searchFocusRequester)
-                .onFocusChanged { isSearchFocused = it.isFocused },
-            placeholder = {
-                Text(
-                    text = "Search @username or name to chat…",
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = null,
-                    tint = if (showingSearchMode) ChitAccentText else ChitTextSecondary,
-                )
-            },
-            trailingIcon = {
-                if (showingSearchMode) {
-                    IconButton(
-                        onClick = {
-                            if (searchQuery.isNotEmpty()) {
-                                searchQuery = ""
-                            } else {
-                                isSearchFocused = false
-                                focusManager.clearFocus()
-                            }
-                        },
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Clear search",
-                            tint = ChitTextSecondary,
-                        )
-                    }
-                }
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-            shape = RoundedCornerShape(16.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = ChitTextPrimary,
-                unfocusedBorderColor = ChitBorderSubtle,
-                focusedTextColor = ChitTextPrimary,
-                unfocusedTextColor = ChitTextPrimary,
-                cursorColor = ChitTextPrimary,
-                focusedContainerColor = ChitSurface,
-                unfocusedContainerColor = ChitSurface,
-            ),
-        )
+                .fillMaxSize()
+                .liquefiable(inboxLiquidState),
+        ) {
+            ChitAmbientBackdrop()
 
-        Spacer(modifier = Modifier.height(14.dp))
-
-        val activeBannerError = if (showingSearchMode) searchError else inboxError
-        if (activeBannerError.isNotBlank()) {
-            Surface(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                shape = RoundedCornerShape(14.dp),
-                color = ChitDanger.copy(alpha = 0.08f),
-                border = BorderStroke(1.dp, ChitDanger.copy(alpha = 0.25f)),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+            if (showingSearchMode) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(
+                        start = 18.dp,
+                        end = 18.dp,
+                        top = listTopPadding,
+                        bottom = bottomDockClearance,
+                    ),
                 ) {
-                    Text(
-                        text = activeBannerError,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = ChitDanger,
-                    )
-                    TextButton(
-                        onClick = {
-                            scope.launch {
-                                if (showingSearchMode) {
-                                    val activeSess = onEnsureValidSession(false) ?: session
-                                    when (val r = DirectChatClient.searchUsers(activeSess, searchQuery)) {
-                                        is ChatResult.Success -> {
-                                            searchResults = r.data
-                                            searchError = ""
-                                        }
-                                        is ChatResult.Error -> searchError = r.message
-                                        is ChatResult.SchemaNotReady -> searchError = r.message
-                                        is ChatResult.Unauthorized -> searchError = r.message
-                                    }
-                                } else {
-                                    refreshInbox()
-                                }
-                            }
-                        },
-                    ) {
-                        Text("Retry", color = ChitAccentText)
-                    }
-                }
-            }
-        }
-
-        if (showingSearchMode) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 18.dp),
-            ) {
-                if (matchingExisting.isNotEmpty()) {
-                    item(key = "header_matching_chats") {
-                        Text(
-                            text = "EXISTING CHATS",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = ChitTextSecondary,
-                            modifier = Modifier.padding(vertical = 2.dp),
-                        )
-                    }
-                    items(
-                        items = matchingExisting,
-                        key = { "existing_${it.id}" },
-                    ) { conv ->
-                        ConversationRowCard(
-                            conversation = conv,
-                            currentUserId = session.userId,
-                            onClick = {
-                                searchQuery = ""
-                                isSearchFocused = false
-                                focusManager.clearFocus()
-                                onSelectConversation(conv.copy(unreadCount = 0))
-                            },
-                        )
-                    }
-                }
-
-                item(key = "header_people") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = if (matchingExisting.isNotEmpty()) 6.dp else 0.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = if (searchQuery.isBlank()) "PEOPLE ON CHIT CHAI" else "SEARCH RESULTS",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = ChitTextSecondary,
-                        )
-                        if (isSearching) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = ChitAccentText,
+                    if (matchingExisting.isNotEmpty()) {
+                        item(key = "header_matching_chats") {
+                            Text(
+                                text = "EXISTING CHATS",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp,
+                                ),
+                                color = ChitTextSecondary,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                            )
+                        }
+                        items(
+                            items = matchingExisting,
+                            key = { "existing_${it.id}" },
+                        ) { conv ->
+                            ConversationRowCard(
+                                conversation = conv,
+                                currentUserId = session.userId,
+                                modifier = Modifier.animateItem(),
+                                onClick = {
+                                    searchQuery = ""
+                                    isSearchFocused = false
+                                    focusManager.clearFocus()
+                                    onSelectConversation(conv.copy(unreadCount = 0))
+                                },
                             )
                         }
                     }
-                }
 
-                if (!isSearching && searchResults.isEmpty() && searchError.isBlank()) {
-                    item(key = "empty_search") {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
-                            color = ChitSurface,
-                            border = BorderStroke(1.dp, ChitBorderSubtle),
+                    item(key = "header_people") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = 4.dp,
+                                    end = 4.dp,
+                                    top = if (matchingExisting.isNotEmpty()) 6.dp else 0.dp,
+                                ),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            Text(
+                                text = if (searchQuery.isBlank()) "PEOPLE ON CHIT CHAI" else "SEARCH RESULTS",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp,
+                                ),
+                                color = ChitTextSecondary,
+                            )
+                            if (isSearching) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = ChitAccentText,
+                                )
+                            }
+                        }
+                    }
+
+                    if (!isSearching && searchResults.isEmpty() && searchError.isBlank()) {
+                        item(key = "empty_search") {
                             Column(
-                                modifier = Modifier.padding(22.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .chitFrostedGlass(
+                                        shape = RoundedCornerShape(24.dp),
+                                        highlighted = true,
+                                        elevation = 6.dp,
+                                    )
+                                    .padding(24.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
@@ -565,59 +551,72 @@ fun ChatScreen(
                                 )
                             }
                         }
-                    }
-                } else {
-                    items(
-                        items = searchResults,
-                        key = { "user_${it.id}" },
-                    ) { user ->
-                        UserSearchResultRow(
-                            user = user,
-                            isOpening = openingUserId == user.id,
-                            hasExistingChat = conversations.any { it.peer.id == user.id },
-                            onClick = { startOrOpenChat(user) },
-                        )
-                    }
-                }
-            }
-        } else {
-            when {
-                isLoadingInbox -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(color = ChitAccentText)
+                    } else {
+                        items(
+                            items = searchResults,
+                            key = { "user_${it.id}" },
+                        ) { user ->
+                            UserSearchResultRow(
+                                user = user,
+                                isOpening = openingUserId == user.id,
+                                hasExistingChat = conversations.any { it.peer.id == user.id },
+                                modifier = Modifier.animateItem(),
+                                onClick = { startOrOpenChat(user) },
+                            )
+                        }
                     }
                 }
+            } else {
+                when {
+                    isLoadingInbox -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = listTopPadding, bottom = bottomDockClearance),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(color = ChitAccentText)
+                        }
+                    }
 
-                conversations.isEmpty() -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(22.dp),
-                            color = ChitSurface,
-                            border = BorderStroke(1.dp, ChitBorderSubtle),
+                    conversations.isEmpty() -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(
+                                    start = 20.dp,
+                                    end = 20.dp,
+                                    top = listTopPadding,
+                                    bottom = bottomDockClearance,
+                                ),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Column(
-                                modifier = Modifier.padding(24.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .chitFrostedGlass(
+                                        shape = RoundedCornerShape(28.dp),
+                                        highlighted = true,
+                                        elevation = 9.dp,
+                                    )
+                                    .padding(26.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(52.dp)
-                                        .clip(CircleShape)
-                                        .background(ChitAccentMuted),
+                                        .size(58.dp)
+                                        .chitFrostedGlass(
+                                            shape = CircleShape,
+                                            accentFill = true,
+                                            elevation = 6.dp,
+                                        ),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.ChatBubbleOutline,
                                         contentDescription = null,
-                                        tint = ChitAccentText,
+                                        tint = ChitTextPrimary,
                                         modifier = Modifier.size(26.dp),
                                     )
                                 }
@@ -627,47 +626,233 @@ fun ChatScreen(
                                     color = ChitTextPrimary,
                                 )
                                 Text(
-                                    text = "Search any @username or name above to start a fast 1-on-1 chat.",
+                                    text = "Search any @username or name above to start an instant, auto-updating 1-on-1 chat.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = ChitTextSecondary,
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
-                                Button(
-                                    onClick = { searchFocusRequester.requestFocus() },
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = ChitAccent,
-                                        contentColor = ChitTextPrimary,
-                                    ),
+                                Box(
+                                    modifier = Modifier
+                                        .chitFrostedGlass(
+                                            shape = CircleShape,
+                                            accentFill = true,
+                                            elevation = 7.dp,
+                                        )
+                                        .clip(CircleShape)
+                                        .clickable { searchFocusRequester.requestFocus() }
+                                        .padding(horizontal = 20.dp, vertical = 12.dp),
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Search,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Find someone to chat", fontWeight = FontWeight.SemiBold)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Search,
+                                            contentDescription = null,
+                                            tint = ChitTextPrimary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Text(
+                                            text = "Find someone to chat",
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = ChitTextPrimary,
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = 18.dp),
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(
+                                start = 18.dp,
+                                end = 18.dp,
+                                top = listTopPadding,
+                                bottom = bottomDockClearance,
+                            ),
+                        ) {
+                            items(
+                                items = conversations,
+                                key = { it.id },
+                            ) { conv ->
+                                ConversationRowCard(
+                                    conversation = conv,
+                                    currentUserId = session.userId,
+                                    modifier = Modifier.animateItem(),
+                                    onClick = { onSelectConversation(conv.copy(unreadCount = 0)) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Floating Liquid Glass Header & Search Bar (sibling layer sampling inboxLiquidState)
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .onSizeChanged { floatingHeaderHeightPx = it.height }
+                .padding(
+                    top = statusTopPadding,
+                    start = 16.dp,
+                    end = 16.dp,
+                    bottom = 4.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Chats",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = ChitTextPrimary,
+                )
+
+                ChitGlassPill(
+                    liquidState = inboxLiquidState,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        items(
-                            items = conversations,
-                            key = { it.id },
-                        ) { conv ->
-                            ConversationRowCard(
-                                conversation = conv,
-                                currentUserId = session.userId,
-                                onClick = { onSelectConversation(conv.copy(unreadCount = 0)) },
-                            )
+                        ConnectionDot(connectionState = connectionState, pulse = true)
+                        Text(
+                            text = when (connectionState) {
+                                RealtimeConnectionState.CONNECTED -> "Live"
+                                RealtimeConnectionState.CONNECTING -> "Syncing…"
+                                RealtimeConnectionState.DISCONNECTED -> "Auto-sync"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = ChitTextPrimary,
+                        )
+                    }
+                }
+            }
+
+            // Floating Liquid Glass Search Capsule
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .chitLiquidGlass(
+                        liquidState = inboxLiquidState,
+                        shape = CircleShape,
+                        frost = 16.dp,
+                        refraction = 0.24f,
+                        curve = 0.16f,
+                        edge = 0.028f,
+                        dispersion = 0.024f,
+                        elevation = 10.dp,
+                    ),
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it.take(40) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(searchFocusRequester)
+                        .onFocusChanged { isSearchFocused = it.isFocused },
+                    placeholder = {
+                        Text(
+                            text = "Search @username or name to chat…",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = ChitTextSecondary,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = if (showingSearchMode) ChitAccentText else ChitTextSecondary,
+                        )
+                    },
+                    trailingIcon = {
+                        if (showingSearchMode) {
+                            IconButton(
+                                onClick = {
+                                    if (searchQuery.isNotEmpty()) {
+                                        searchQuery = ""
+                                    } else {
+                                        isSearchFocused = false
+                                        focusManager.clearFocus()
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Clear search",
+                                    tint = ChitTextSecondary,
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                    shape = CircleShape,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedTextColor = ChitTextPrimary,
+                        unfocusedTextColor = ChitTextPrimary,
+                        cursorColor = ChitTextPrimary,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                    ),
+                )
+            }
+
+            val activeBannerError = if (showingSearchMode) searchError else inboxError
+            if (activeBannerError.isNotBlank()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xECFFF5F5),
+                    border = BorderStroke(1.dp, ChitDanger.copy(alpha = 0.30f)),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = activeBannerError,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = ChitDanger,
+                        )
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    if (showingSearchMode) {
+                                        val activeSess = latestEnsureValidSession(false) ?: session
+                                        when (val r = DirectChatClient.searchUsers(activeSess, searchQuery)) {
+                                            is ChatResult.Success -> {
+                                                searchResults = r.data
+                                                searchError = ""
+                                            }
+                                            is ChatResult.Error -> searchError = r.message
+                                            is ChatResult.SchemaNotReady -> searchError = r.message
+                                            is ChatResult.Unauthorized -> searchError = r.message
+                                        }
+                                    } else {
+                                        refreshInbox(silent = false)
+                                    }
+                                }
+                            },
+                        ) {
+                            Text("Retry", color = ChitAccentText)
                         }
                     }
                 }
@@ -681,21 +866,20 @@ private fun UserSearchResultRow(
     user: ChatUserSummary,
     isOpening: Boolean,
     hasExistingChat: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier
+    Box(
+        modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(enabled = !isOpening, onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = ChitBackground,
-        border = BorderStroke(1.dp, ChitBorderSubtle),
+            .chitFrostedGlass(
+                shape = RoundedCornerShape(22.dp),
+                elevation = 5.dp,
+            )
+            .clickable(enabled = !isOpening, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             UserAvatarBadge(user = user, sizeDp = 46)
             Spacer(modifier = Modifier.width(12.dp))
             Column(
@@ -745,16 +929,20 @@ private fun UserSearchResultRow(
                     color = ChitAccentText,
                 )
             } else {
-                Surface(
-                    shape = CircleShape,
-                    color = ChitAccentMuted,
-                    border = BorderStroke(1.dp, ChitAccent.copy(alpha = 0.6f)),
+                Box(
+                    modifier = Modifier
+                        .chitFrostedGlass(
+                            shape = CircleShape,
+                            accentFill = !hasExistingChat,
+                            highlighted = hasExistingChat,
+                            elevation = 3.dp,
+                        )
+                        .padding(horizontal = 13.dp, vertical = 7.dp),
                 ) {
                     Text(
                         text = if (hasExistingChat) "Open" else "Chat",
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = ChitAccentText,
+                        color = if (hasExistingChat) ChitAccentText else ChitTextPrimary,
                     )
                 }
             }
@@ -766,25 +954,24 @@ private fun UserSearchResultRow(
 private fun ConversationRowCard(
     conversation: DirectConversation,
     currentUserId: String,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val hasUnread = conversation.unreadCount > 0 && conversation.lastMessageSenderId != currentUserId
-    Surface(
-        modifier = Modifier
+
+    Box(
+        modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        color = if (hasUnread) ChitSurface else ChitBackground,
-        border = BorderStroke(
-            width = if (hasUnread) 1.3.dp else 1.dp,
-            color = if (hasUnread) ChitAccent.copy(alpha = 0.7f) else ChitBorderSubtle,
-        ),
+            .chitFrostedGlass(
+                shape = RoundedCornerShape(24.dp),
+                highlighted = hasUnread,
+                elevation = if (hasUnread) 8.dp else 4.dp,
+                borderWidth = if (hasUnread) 1.3.dp else 1.dp,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 15.dp, vertical = 14.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             UserAvatarBadge(user = conversation.peer, sizeDp = 48)
             Spacer(modifier = Modifier.width(12.dp))
 
@@ -853,11 +1040,27 @@ private fun ConversationRowCard(
 
                     if (hasUnread) {
                         Spacer(modifier = Modifier.width(8.dp))
+                        val infiniteTransition = rememberInfiniteTransition(label = "unreadGlow")
+                        val pulseAlpha by infiniteTransition.animateFloat(
+                            initialValue = 0.85f,
+                            targetValue = 1f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(1400),
+                                repeatMode = RepeatMode.Reverse,
+                            ),
+                            label = "unreadBadgeAlpha",
+                        )
                         Box(
                             modifier = Modifier
+                                .alpha(pulseAlpha)
                                 .clip(CircleShape)
-                                .background(ChitAccent)
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(ChitGlassAccentTop, ChitGlassAccentBottom),
+                                    ),
+                                )
+                                .border(1.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                                .padding(horizontal = 9.dp, vertical = 3.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(

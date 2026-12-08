@@ -8,7 +8,6 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,9 +42,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.chitchai.app.data.AuthProfileClient
 import com.chitchai.app.data.AuthResult
 import com.chitchai.app.data.AuthSessionStore
+import com.chitchai.app.data.ChatRealtimeEvent
 import com.chitchai.app.data.DirectChatRealtimeClient
 import com.chitchai.app.data.DirectConversation
 import com.chitchai.app.data.LocalChatCache
@@ -56,8 +61,10 @@ import com.chitchai.app.ui.screens.DiscoverScreen
 import com.chitchai.app.ui.screens.OnboardingScreen
 import com.chitchai.app.ui.screens.ProfileScreen
 import com.chitchai.app.ui.screens.StallsScreen
-import com.chitchai.app.ui.theme.ChitBackground
+import com.chitchai.app.ui.theme.ChitAccentText
+import com.chitchai.app.ui.theme.ChitAmbientBackdrop
 import com.chitchai.app.ui.theme.ChitChaiTheme
+import com.chitchai.app.ui.theme.ChitGlassPanel
 import io.github.fletchmckee.liquid.liquefiable
 import io.github.fletchmckee.liquid.rememberLiquidState
 import kotlinx.coroutines.launch
@@ -121,6 +128,7 @@ private fun ChitChaiApp(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
     val sessionStore = remember(context) { AuthSessionStore(context) }
     val chatCache = remember(context) { LocalChatCache(context) }
     val realtimeClient = remember { DirectChatRealtimeClient() }
@@ -134,6 +142,7 @@ private fun ChitChaiApp(
     var currentTab by rememberSaveable { mutableStateOf(AppTab.CHAT) }
     var showProfile by rememberSaveable { mutableStateOf(false) }
     var activeConversation by remember { mutableStateOf<DirectConversation?>(null) }
+    var unreadChatCount by rememberSaveable { mutableIntStateOf(0) }
 
     DisposableEffect(Unit) {
         onDispose { realtimeClient.disconnect() }
@@ -218,6 +227,7 @@ private fun ChitChaiApp(
         activeSession = null
         activeProfile = null
         activeConversation = null
+        unreadChatCount = 0
         currentTab = AppTab.CHAT
         showProfile = false
         sessionError = ""
@@ -251,9 +261,47 @@ private fun ChitChaiApp(
     LaunchedEffect(isReadyForApp, activeSession?.userId) {
         val sess = activeSession
         if (isReadyForApp && sess != null) {
+            realtimeClient.onRefreshSession = { force -> ensureValidSession(force) }
             realtimeClient.connect(sess)
+            unreadChatCount = chatCache.loadConversations(sess.userId).sumOf { conv ->
+                if (conv.lastMessageSenderId != sess.userId) conv.unreadCount else 0
+            }
         } else {
+            realtimeClient.onRefreshSession = null
             realtimeClient.disconnect()
+        }
+    }
+
+    val latestReady by rememberUpdatedState(isReadyForApp)
+    val latestSession by rememberUpdatedState(activeSession)
+    val latestTab by rememberUpdatedState(currentTab)
+    val latestShowProfile by rememberUpdatedState(showProfile)
+
+    // Re-connect Realtime and trigger sync whenever the user returns to the app.
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && latestReady) {
+                scope.launch {
+                    val valid = ensureValidSession(false) ?: latestSession ?: return@launch
+                    realtimeClient.ensureConnected(valid)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // Keep unread chat badge updated even while browsing Stalls / Discover / Profile.
+    LaunchedEffect(isReadyForApp, activeSession?.userId) {
+        val sess = activeSession ?: return@LaunchedEffect
+        if (!isReadyForApp) return@LaunchedEffect
+        realtimeClient.events.collect { event ->
+            val chatTabActive = !latestShowProfile && latestTab == AppTab.CHAT
+            if (!chatTabActive && event is ChatRealtimeEvent.MessageReceived && event.message.senderId != sess.userId) {
+                unreadChatCount += 1
+            }
         }
     }
 
@@ -283,19 +331,17 @@ private fun ChitChaiApp(
                 top = statusInset + 16.dp,
                 bottom = navigationInset + 104.dp,
             )
-            val liquidState = rememberLiquidState()
+            val bgLiquidState = rememberLiquidState()
+            val dockLiquidState = rememberLiquidState()
             val swipeThresholdPx = with(LocalDensity.current) { 64.dp.toPx() }
             val isInsideChatThread = !showProfile && currentTab == AppTab.CHAT && activeConversation != null
 
-            Box(
-                modifier = Modifier.fillMaxSize().background(ChitBackground),
-            ) {
-                // The page is the sampling plane. Glass controls are sibling layers
-                // above it, so the shader never samples its own output.
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Sampling plane for the floating bottom Liquid Glass navigation bar.
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .liquefiable(liquidState)
+                        .then(if (!isInsideChatThread) Modifier.liquefiable(dockLiquidState) else Modifier)
                         .pointerInput(currentTab, showProfile, isInsideChatThread) {
                             if (!showProfile && !isInsideChatThread) {
                                 var horizontalDistance = 0f
@@ -318,12 +364,22 @@ private fun ChitChaiApp(
                             }
                         },
                 ) {
+                    // Ambient sampling plane for hero glass cards in Stalls, Discover, and Profile.
+                    if (showProfile || currentTab != AppTab.CHAT) {
+                        ChitAmbientBackdrop(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .liquefiable(bgLiquidState),
+                        )
+                    }
+
                     Crossfade(targetState = showProfile to currentTab, label = "mainDestination") { destination ->
                         if (destination.first) {
                             ProfileScreen(
                                 contentPadding = contentPadding,
                                 session = activeSession!!,
                                 profile = activeProfile!!,
+                                liquidState = bgLiquidState,
                                 onProfileUpdated = { activeProfile = it },
                                 onSignOut = { signOut() },
                             )
@@ -336,9 +392,16 @@ private fun ChitChaiApp(
                                     activeConversation = activeConversation,
                                     onSelectConversation = { activeConversation = it },
                                     onEnsureValidSession = { force -> ensureValidSession(force) },
+                                    onUnreadTotalChanged = { unreadChatCount = it },
                                 )
-                                AppTab.STALLS -> StallsScreen(contentPadding)
-                                AppTab.DISCOVER -> DiscoverScreen(contentPadding)
+                                AppTab.STALLS -> StallsScreen(
+                                    contentPadding = contentPadding,
+                                    liquidState = bgLiquidState,
+                                )
+                                AppTab.DISCOVER -> DiscoverScreen(
+                                    contentPadding = contentPadding,
+                                    liquidState = bgLiquidState,
+                                )
                             }
                         }
                     }
@@ -348,7 +411,8 @@ private fun ChitChaiApp(
                     ChitChaiBottomBar(
                         currentTab = currentTab,
                         profileIsOpen = showProfile,
-                        liquidState = liquidState,
+                        liquidState = dockLiquidState,
+                        unreadChatCount = unreadChatCount,
                         onSelectTab = { tab ->
                             currentTab = tab
                             showProfile = false
@@ -367,18 +431,30 @@ private fun ChitChaiApp(
 
 @Composable
 private fun SessionGateScreen(message: String) {
+    val liquidState = rememberLiquidState()
     Box(
-        modifier = Modifier.fillMaxSize().background(ChitBackground),
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-            Text(
-                text = message,
-                modifier = Modifier.padding(top = 16.dp),
-                color = MaterialTheme.colorScheme.onBackground,
-                style = MaterialTheme.typography.bodyMedium,
-            )
+        ChitAmbientBackdrop(
+            modifier = Modifier
+                .fillMaxSize()
+                .liquefiable(liquidState),
+        )
+        ChitGlassPanel(
+            liquidState = liquidState,
+            shape = RoundedCornerShape(28.dp),
+            contentPadding = PaddingValues(horizontal = 28.dp, vertical = 24.dp),
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(color = ChitAccentText)
+                Text(
+                    text = message,
+                    modifier = Modifier.padding(top = 16.dp),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         }
     }
 }
@@ -389,23 +465,33 @@ private fun SessionErrorScreen(
     onRetry: () -> Unit,
     onSignOut: () -> Unit,
 ) {
+    val liquidState = rememberLiquidState()
     Box(
-        modifier = Modifier.fillMaxSize().background(ChitBackground),
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier.padding(28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        ChitAmbientBackdrop(
+            modifier = Modifier
+                .fillMaxSize()
+                .liquefiable(liquidState),
+        )
+        ChitGlassPanel(
+            liquidState = liquidState,
+            modifier = Modifier.padding(horizontal = 24.dp),
+            shape = RoundedCornerShape(28.dp),
+            contentPadding = PaddingValues(26.dp),
         ) {
-            Text("Couldn't load your profile", style = MaterialTheme.typography.titleLarge)
-            Text(
-                message,
-                modifier = Modifier.padding(top = 8.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.68f),
-            )
-            TextButton(onClick = onRetry, modifier = Modifier.padding(top = 12.dp)) { Text("Try again") }
-            TextButton(onClick = onSignOut) { Text("Use another account") }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Couldn't load your profile", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    message,
+                    modifier = Modifier.padding(top = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.68f),
+                )
+                TextButton(onClick = onRetry, modifier = Modifier.padding(top = 12.dp)) { Text("Try again") }
+                TextButton(onClick = onSignOut) { Text("Use another account") }
+            }
         }
     }
 }

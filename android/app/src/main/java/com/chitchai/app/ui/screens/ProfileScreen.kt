@@ -2,7 +2,7 @@ package com.chitchai.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,7 +34,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,16 +60,17 @@ import com.chitchai.app.data.BiometricPasskeyManager
 import com.chitchai.app.data.UserProfile
 import com.chitchai.app.data.UserSession
 import com.chitchai.app.ui.components.MinimalProfileForm
+import com.chitchai.app.ui.components.SectionEyebrow
 import com.chitchai.app.ui.theme.ChitAccent
-import com.chitchai.app.ui.theme.ChitAccentMuted
 import com.chitchai.app.ui.theme.ChitAccentText
-import com.chitchai.app.ui.theme.ChitBackground
 import com.chitchai.app.ui.theme.ChitBorderStrong
-import com.chitchai.app.ui.theme.ChitBorderSubtle
 import com.chitchai.app.ui.theme.ChitDanger
+import com.chitchai.app.ui.theme.ChitGlassPanel
 import com.chitchai.app.ui.theme.ChitSuccess
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
+import com.chitchai.app.ui.theme.chitFrostedGlass
+import io.github.fletchmckee.liquid.LiquidState
 import kotlinx.coroutines.launch
 
 @Composable
@@ -78,6 +78,7 @@ fun ProfileScreen(
     contentPadding: PaddingValues,
     session: UserSession,
     profile: UserProfile,
+    liquidState: LiquidState? = null,
     onProfileUpdated: (UserProfile) -> Unit,
     onSignOut: () -> Unit,
 ) {
@@ -97,14 +98,14 @@ fun ProfileScreen(
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = ChitTextPrimary,
-        unfocusedBorderColor = ChitBorderStrong,
+        unfocusedBorderColor = Color.White.copy(alpha = 0.78f),
         focusedLabelColor = ChitTextSecondary,
         unfocusedLabelColor = ChitTextSecondary,
         focusedTextColor = ChitTextPrimary,
         unfocusedTextColor = ChitTextPrimary,
         cursorColor = ChitTextPrimary,
-        focusedContainerColor = Color.White.copy(alpha = 0.38f),
-        unfocusedContainerColor = Color.White.copy(alpha = 0.38f),
+        focusedContainerColor = Color.White.copy(alpha = 0.56f),
+        unfocusedContainerColor = Color.White.copy(alpha = 0.44f),
     )
 
     Column(
@@ -112,40 +113,51 @@ fun ProfileScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(contentPadding)
-            .padding(horizontal = 22.dp, vertical = 18.dp),
+            .padding(horizontal = 22.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        Text("Profile", style = MaterialTheme.typography.headlineLarge, color = ChitTextPrimary)
-        Text("Your Chit Chai identity & passkey security.", style = MaterialTheme.typography.bodyMedium, color = ChitTextSecondary)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SectionEyebrow(text = "Identity & Passkey")
+            Text("Profile", style = MaterialTheme.typography.headlineLarge, color = ChitTextPrimary)
+            Text("Your Chit Chai identity & passkey security.", style = MaterialTheme.typography.bodyMedium, color = ChitTextSecondary)
+        }
 
         if (editing) {
-            MinimalProfileForm(
-                session = session,
-                initialProfile = profile,
-                submitLabel = "Save changes",
-                onSaved = {
-                    editing = false
-                    onProfileUpdated(it)
-                },
-                onCancel = { editing = false },
-            )
-        } else {
-            Surface(
+            ChitGlassPanel(
+                liquidState = liquidState,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                color = ChitBackground,
-                border = BorderStroke(1.dp, ChitBorderSubtle),
+                shape = RoundedCornerShape(26.dp),
+                elevation = 10.dp,
             ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
+                MinimalProfileForm(
+                    session = session,
+                    initialProfile = profile,
+                    submitLabel = "Save changes",
+                    onSaved = {
+                        editing = false
+                        onProfileUpdated(it)
+                    },
+                    onCancel = { editing = false },
+                )
+            }
+        } else {
+            ChitGlassPanel(
+                liquidState = liquidState,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(26.dp),
+                elevation = 10.dp,
+                accentGlow = true,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
                                 .size(58.dp)
-                                .clip(CircleShape)
-                                .background(ChitAccentMuted),
+                                .chitFrostedGlass(
+                                    shape = CircleShape,
+                                    accentFill = true,
+                                    elevation = 5.dp,
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -185,21 +197,18 @@ fun ProfileScreen(
                 }
             }
 
-            // Passkeys & Biometric Card
+            // Passkeys & Biometric Liquid Glass Card
             val bioBoundToCurrent = BiometricPasskeyManager.isBoundToUser(context, session.userId)
             val bioBoundToOther = BiometricPasskeyManager.isBoundToAnotherUser(context, session.userId)
             val deviceCap = BiometricPasskeyManager.getCapability(context)
 
-            Surface(
+            ChitGlassPanel(
+                liquidState = liquidState,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                color = ChitBackground,
-                border = BorderStroke(1.dp, ChitBorderSubtle),
+                shape = RoundedCornerShape(26.dp),
+                elevation = 9.dp,
             ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Passkey & Biometric", style = MaterialTheme.typography.titleMedium, color = ChitTextPrimary)
 
                     Row(
@@ -447,29 +456,51 @@ fun ProfileScreen(
                 }
             }
 
-            Button(
-                onClick = { editing = true },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(15.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = ChitAccent, contentColor = ChitTextPrimary),
-                contentPadding = PaddingValues(vertical = 14.dp),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .chitFrostedGlass(
+                        shape = RoundedCornerShape(18.dp),
+                        accentFill = true,
+                        elevation = 7.dp,
+                    )
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable { editing = true }
+                    .padding(vertical = 15.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(17.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Edit profile", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Edit, contentDescription = null, tint = ChitTextPrimary, modifier = Modifier.size(17.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        "Edit profile",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = ChitTextPrimary,
+                    )
+                }
             }
 
-            OutlinedButton(
-                onClick = onSignOut,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(15.dp),
-                border = BorderStroke(1.dp, ChitDanger.copy(alpha = 0.35f)),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = ChitDanger),
-                contentPadding = PaddingValues(vertical = 13.dp),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .chitFrostedGlass(
+                        shape = RoundedCornerShape(18.dp),
+                        elevation = 4.dp,
+                    )
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable(onClick = onSignOut)
+                    .padding(vertical = 14.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(17.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Sign out", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, tint = ChitDanger, modifier = Modifier.size(17.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        "Sign out",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = ChitDanger,
+                    )
+                }
             }
         }
     }

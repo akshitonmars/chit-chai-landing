@@ -32,6 +32,13 @@ val ChitBorderStrong = Color(0x260D0D0D)
 val ChitSuccess = Color(0xFF15803D)
 val ChitDanger = Color(0xFFDC2626)
 
+// Liquid Glass palette tokens
+val ChitGlassCanvas = Color(0xFFFAF9F5)
+val ChitGlassAccentTop = Color(0xEEFFE169)
+val ChitGlassAccentBottom = Color(0xD8FFCC00)
+val ChitGlassRimBright = Color(0xF2FFFFFF)
+val ChitGlassRimSoft = Color(0x4DFFFFFF)
+
 private val ChitLightColorScheme = lightColorScheme(
     primary = ChitAccent,
     onPrimary = ChitTextPrimary,

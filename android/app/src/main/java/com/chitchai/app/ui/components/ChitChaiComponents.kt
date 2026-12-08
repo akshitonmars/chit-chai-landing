@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,7 +27,6 @@ import androidx.compose.material.icons.rounded.WavingHand
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -47,12 +45,14 @@ import com.chitchai.app.ui.theme.ChitAccent
 import com.chitchai.app.ui.theme.ChitAccentMuted
 import com.chitchai.app.ui.theme.ChitAccentText
 import com.chitchai.app.ui.theme.ChitBorderSubtle
-import com.chitchai.app.ui.theme.ChitSurface
+import com.chitchai.app.ui.theme.ChitGlassEdge
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
-import com.chitchai.app.ui.theme.ChitGlassEdge
+import com.chitchai.app.ui.theme.chitFrostedGlass
 import com.chitchai.app.ui.theme.chitGlassChrome
+import com.chitchai.app.ui.theme.chitLiquidGlass
 import com.kyant.backdrop.Backdrop
+import io.github.fletchmckee.liquid.LiquidState
 
 @Composable
 fun ChitChaiLogoMark(
@@ -167,10 +167,13 @@ fun SectionEyebrow(
 ) {
     Row(
         modifier = modifier
-            .clip(CircleShape)
-            .background(ChitAccentMuted)
-            .border(1.dp, ChitAccent.copy(alpha = 0.55f), CircleShape)
-            .padding(horizontal = 12.dp, vertical = 5.dp),
+            .chitFrostedGlass(
+                shape = CircleShape,
+                highlighted = true,
+                elevation = 4.dp,
+            )
+            .background(ChitAccentMuted, CircleShape)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -194,21 +197,40 @@ fun SectionEyebrow(
 @Composable
 fun ChitCard(
     modifier: Modifier = Modifier,
-    containerColor: Color = ChitSurface,
+    liquidState: LiquidState? = null,
+    highlighted: Boolean = false,
     borderColor: Color = ChitBorderSubtle,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            content = content,
+    val shape = RoundedCornerShape(22.dp)
+    val cardModifier = if (liquidState != null) {
+        modifier.chitLiquidGlass(
+            liquidState = liquidState,
+            shape = shape,
+            frost = 14.dp,
+            elevation = 8.dp,
+            accentGlow = highlighted,
+        )
+    } else {
+        modifier.chitFrostedGlass(
+            shape = shape,
+            highlighted = highlighted,
+            elevation = 5.dp,
         )
     }
+    Column(
+        modifier = cardModifier
+            .fillMaxWidth()
+            .then(
+                if (borderColor != ChitBorderSubtle) {
+                    Modifier.border(1.dp, borderColor, shape)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(18.dp),
+        content = content,
+    )
 }
 
 fun openChitChaiWebsite(context: Context) {
