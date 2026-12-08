@@ -172,4 +172,62 @@ class DirectChatModelsTest {
         assertEquals(MessageDeliveryStatus.READ, merged.first().deliveryStatus)
         assertEquals("2026-12-07T18:24:10Z", merged.first().readAt)
     }
+
+    @Test
+    fun e2eeMediaEncryptionAndDecryptionRoundTripsAndVerifiesAad() {
+        val bobPair = E2eeCryptoManager.generateEcKeyPair()
+        val bobPubB64 = E2eeCryptoManager.encodePublicKey(bobPair.public)
+        val secretMedia = ByteArray(1024) { (it * 31).toByte() }
+        val contextInfo = "conv-99|msg-77"
+
+        val encrypted = E2eeCryptoManager.encryptForPeer(
+            peerPublicKeyB64 = bobPubB64,
+            plaintext = secretMedia,
+            contextInfo = contextInfo,
+        )
+
+        val decrypted = E2eeCryptoManager.decryptFromPeer(
+            myPrivateKey = bobPair.private,
+            ephemeralPubKeyB64 = encrypted.ephemeralPubKeyB64,
+            ivB64 = encrypted.ivB64,
+            ciphertextB64 = encrypted.ciphertextB64,
+            contextInfo = contextInfo,
+        )
+        assertEquals(secretMedia.toList(), decrypted.toList())
+
+        val tamperedFailed = runCatching {
+            E2eeCryptoManager.decryptFromPeer(
+                myPrivateKey = bobPair.private,
+                ephemeralPubKeyB64 = encrypted.ephemeralPubKeyB64,
+                ivB64 = encrypted.ivB64,
+                ciphertextB64 = encrypted.ciphertextB64,
+                contextInfo = "conv-99|wrong-msg",
+            )
+        }.isFailure
+        assertEquals(true, tamperedFailed)
+    }
+
+    @Test
+    fun mediaEnvelopePacksUnpacksAndChunksCleanly() {
+        val raw = ByteArray(5000) { (it % 251).toByte() }
+        val packed = E2eeMediaCoordinator.packMediaEnvelope(
+            kind = LocalMediaKind.IMAGE,
+            mimeType = "image/jpeg",
+            label = "Private photo",
+            caption = "Chai time!",
+            attachmentId = "att-77",
+            mediaBytes = raw,
+        )
+        val unpacked = E2eeMediaCoordinator.unpackMediaEnvelope(packed)
+        assertNotNull(unpacked)
+        assertEquals(LocalMediaKind.IMAGE, unpacked!!.kind)
+        assertEquals("image/jpeg", unpacked.mimeType)
+        assertEquals("Private photo", unpacked.label)
+        assertEquals("Chai time!", unpacked.caption)
+        assertEquals("att-77", unpacked.attachmentId)
+        assertEquals(raw.toList(), unpacked.mediaBytes.toList())
+
+        val chunks = E2eeMediaCoordinator.splitIntoChunks("abcdefghij", 4)
+        assertEquals(listOf("abcd", "efgh", "ij"), chunks)
+    }
 }

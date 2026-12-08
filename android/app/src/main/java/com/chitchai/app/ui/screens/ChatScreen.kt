@@ -96,7 +96,9 @@ import com.chitchai.app.data.ChatUserSummary
 import com.chitchai.app.data.DirectChatClient
 import com.chitchai.app.data.DirectChatRealtimeClient
 import com.chitchai.app.data.DirectConversation
+import com.chitchai.app.data.E2eeMediaCoordinator
 import com.chitchai.app.data.LocalChatCache
+import com.chitchai.app.data.LocalMediaKind
 import com.chitchai.app.data.RealtimeConnectionState
 import com.chitchai.app.data.UserProfile
 import com.chitchai.app.data.UserSession
@@ -138,6 +140,7 @@ fun ChatScreen(
     session: UserSession,
     profile: UserProfile,
     realtimeClient: DirectChatRealtimeClient,
+    e2eeCoordinator: E2eeMediaCoordinator? = null,
     activeConversation: DirectConversation?,
     onSelectConversation: (DirectConversation?) -> Unit,
     onEnsureValidSession: suspend (Boolean) -> UserSession?,
@@ -197,8 +200,27 @@ fun ChatScreen(
         when (res) {
             is ChatResult.Success -> {
                 val openId = latestOpenConversationId
+                val cachedById = conversations.associateBy { it.id }
                 val synced = res.data.map { conv ->
-                    if (conv.id == openId) conv.copy(unreadCount = 0) else conv
+                    val localConv = cachedById[conv.id]
+                    val serverInstant = ChatTimeFormatter.parseInstant(conv.lastMessageAt)
+                    val localInstant = ChatTimeFormatter.parseInstant(localConv?.lastMessageAt)
+                    val base = if (localConv != null && localInstant != null &&
+                        (serverInstant == null || localInstant.isAfter(serverInstant)) &&
+                        localConv.lastMessageText.isNotBlank()
+                    ) {
+                        conv.copy(
+                            lastMessageText = localConv.lastMessageText,
+                            lastMessageSenderId = localConv.lastMessageSenderId,
+                            lastMessageAt = localConv.lastMessageAt,
+                            unreadCount = maxOf(conv.unreadCount, localConv.unreadCount),
+                        )
+                    } else {
+                        conv
+                    }
+                    if (base.id == openId) base.copy(unreadCount = 0) else base
+                }.sortedByDescending {
+                    ChatTimeFormatter.parseInstant(it.lastMessageAt)?.toEpochMilli() ?: 0L
                 }
                 if (synced != conversations) {
                     conversations = synced
@@ -285,13 +307,21 @@ fun ChatScreen(
             when (event) {
                 is ChatRealtimeEvent.MessageReceived -> {
                     val msg = event.message
+                    val previewText = msg.body.ifBlank {
+                        when (msg.localAttachment?.kind) {
+                            LocalMediaKind.IMAGE -> "📷 Photo"
+                            LocalMediaKind.VIDEO -> "🎬 Video"
+                            LocalMediaKind.DOCUMENT -> "📎 ${msg.localAttachment.label}"
+                            null -> ""
+                        }
+                    }
                     val existingIdx = conversations.indexOfFirst { it.id == msg.conversationId }
                     if (existingIdx >= 0) {
                         val existing = conversations[existingIdx]
                         val isViewingThis = latestOpenConversationId == msg.conversationId
                         val shouldIncrementUnread = !isViewingThis && msg.senderId != session.userId
                         val updatedConv = existing.copy(
-                            lastMessageText = msg.body,
+                            lastMessageText = previewText,
                             lastMessageSenderId = msg.senderId,
                             lastMessageAt = msg.createdAt,
                             unreadCount = if (isViewingThis) {
@@ -320,7 +350,17 @@ fun ChatScreen(
                         refreshInbox(silent = true)
                     }
                 }
-                is ChatRealtimeEvent.ConversationRead, is ChatRealtimeEvent.TypingReceived -> Unit
+                is ChatRealtimeEvent.E2eeMediaUpdated -> {
+                    val cached = chatCache.loadConversations(session.userId)
+                    if (cached.isNotEmpty()) {
+                        conversations = cached
+                    }
+                }
+                is ChatRealtimeEvent.ConversationRead,
+                is ChatRealtimeEvent.TypingReceived,
+                is ChatRealtimeEvent.E2eePubKeyReceived,
+                is ChatRealtimeEvent.E2eeMediaChunkReceived,
+                is ChatRealtimeEvent.E2eeMediaAckReceived -> Unit
             }
         }
     }
@@ -466,6 +506,7 @@ fun ChatScreen(
                 conversation = conv,
                 session = session,
                 realtimeClient = realtimeClient,
+                e2eeCoordinator = e2eeCoordinator,
                 chatCache = chatCache,
                 onEnsureValidSession = onEnsureValidSession,
                 onConversationActivity = { updated ->

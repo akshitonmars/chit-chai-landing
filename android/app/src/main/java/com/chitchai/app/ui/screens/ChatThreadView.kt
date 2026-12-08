@@ -121,10 +121,12 @@ import com.chitchai.app.data.DirectChatClient
 import com.chitchai.app.data.DirectChatRealtimeClient
 import com.chitchai.app.data.DirectConversation
 import com.chitchai.app.data.DirectMessage
+import com.chitchai.app.data.E2eeMediaCoordinator
 import com.chitchai.app.data.LocalChatCache
 import com.chitchai.app.data.LocalMediaAttachment
 import com.chitchai.app.data.LocalMediaKind
 import com.chitchai.app.data.MessageDeliveryStatus
+import com.chitchai.app.data.PendingE2eeMediaItem
 import com.chitchai.app.data.RealtimeConnectionState
 import com.chitchai.app.data.SecureMediaVault
 import com.chitchai.app.data.UserSession
@@ -156,6 +158,7 @@ internal fun ChatThreadScreen(
     conversation: DirectConversation,
     session: UserSession,
     realtimeClient: DirectChatRealtimeClient,
+    e2eeCoordinator: E2eeMediaCoordinator? = null,
     chatCache: LocalChatCache,
     onEnsureValidSession: suspend (Boolean) -> UserSession?,
     onConversationActivity: (DirectConversation) -> Unit,
@@ -360,11 +363,13 @@ internal fun ChatThreadScreen(
     }
 
     LaunchedEffect(conversation.id) {
+        e2eeCoordinator?.announceKeyToPeer(conversation.id, conversation.peer.id, requestPeerKey = true)
         syncHistory(silent = messages.isNotEmpty())
     }
 
     LaunchedEffect(connectionState, conversation.id) {
         if (connectionState == RealtimeConnectionState.CONNECTED) {
+            e2eeCoordinator?.announceKeyToPeer(conversation.id, conversation.peer.id, requestPeerKey = true)
             syncHistory(silent = true)
         }
     }
@@ -470,7 +475,19 @@ internal fun ChatThreadScreen(
                     }
                 }
 
-                is ChatRealtimeEvent.InboxSyncRequested -> Unit
+                is ChatRealtimeEvent.E2eeMediaUpdated -> {
+                    if (event.conversationId == conv.id) {
+                        val reloaded = chatCache.loadMessages(currSess.userId, conv.id)
+                        if (reloaded != messages) {
+                            messages = reloaded
+                        }
+                    }
+                }
+
+                is ChatRealtimeEvent.InboxSyncRequested,
+                is ChatRealtimeEvent.E2eePubKeyReceived,
+                is ChatRealtimeEvent.E2eeMediaChunkReceived,
+                is ChatRealtimeEvent.E2eeMediaAckReceived -> Unit
             }
         }
     }
@@ -484,27 +501,53 @@ internal fun ChatThreadScreen(
         val currSess = latestSession
         val nowIso = ChatTimeFormatter.nowIsoUtc()
 
-        // Strictly device-only media note (never touches Supabase backend if no text caption)
+        // Ephemeral E2EE media-only message (zero backend DB/Storage upload; encrypted ECDH + AES-GCM over Realtime)
         if (text.isEmpty() && attachment != null) {
-            val localId = "local_media_${attachment.id}"
-            val localMsg = DirectMessage(
-                id = localId,
+            val e2eeMsgId = existingFailed?.id ?: "e2ee_${UUID.randomUUID()}"
+            val previewLabel = when (attachment.kind) {
+                LocalMediaKind.IMAGE -> "📷 Photo"
+                LocalMediaKind.VIDEO -> "🎬 Video"
+                LocalMediaKind.DOCUMENT -> "📎 ${attachment.label}"
+            }
+            val e2eeMsg = DirectMessage(
+                id = e2eeMsgId,
                 conversationId = conv.id,
                 senderId = currSess.userId,
                 recipientId = conv.peer.id,
                 body = "",
-                clientMsgId = localId,
-                createdAt = nowIso,
+                clientMsgId = e2eeMsgId,
+                createdAt = existingFailed?.createdAt ?: nowIso,
                 readAt = null,
-                deliveryStatus = MessageDeliveryStatus.SENT,
+                deliveryStatus = MessageDeliveryStatus.SENDING,
                 localAttachment = attachment,
             )
-            pendingAttachment = null
-            showAttachMenu = false
+            if (existingFailed == null) {
+                pendingAttachment = null
+                showAttachMenu = false
+            }
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            messages = upsertSingleMessage(messages, localMsg)
+            messages = upsertSingleMessage(messages, e2eeMsg)
             chatCache.saveMessages(currSess.userId, conv.id, messages)
+            latestOnConversationActivity(
+                conv.copy(
+                    lastMessageText = previewLabel,
+                    lastMessageSenderId = currSess.userId,
+                    lastMessageAt = nowIso,
+                    unreadCount = 0,
+                ),
+            )
             scope.launch { listState.animateScrollToItem(0) }
+            e2eeCoordinator?.enqueueAndSendMedia(
+                PendingE2eeMediaItem(
+                    msgId = e2eeMsgId,
+                    conversationId = conv.id,
+                    senderId = currSess.userId,
+                    recipientId = conv.peer.id,
+                    createdAt = e2eeMsg.createdAt,
+                    caption = "",
+                    attachment = attachment,
+                ),
+            )
             return
         }
 
@@ -542,7 +585,21 @@ internal fun ChatThreadScreen(
         )
         scope.launch { listState.animateScrollToItem(0) }
 
-        // Only plain text (never any media bytes/filenames/URIs) is relayed to backend.
+        if (attachment != null) {
+            e2eeCoordinator?.enqueueAndSendMedia(
+                PendingE2eeMediaItem(
+                    msgId = clientMsgId,
+                    conversationId = conv.id,
+                    senderId = currSess.userId,
+                    recipientId = conv.peer.id,
+                    createdAt = optimistic.createdAt,
+                    caption = text,
+                    attachment = attachment,
+                ),
+            )
+        }
+
+        // Only plain text (never any media bytes/filenames/URIs) is persisted to Supabase Postgres.
         val networkOnlyMessage = optimistic.copy(localAttachment = null)
         realtimeClient.broadcastMessage(networkOnlyMessage)
 
@@ -940,7 +997,7 @@ internal fun ChatThreadScreen(
                                     modifier = Modifier.size(15.dp),
                                 )
                                 Text(
-                                    text = "On-device AES-256 vault · Zero backend upload",
+                                    text = "End-to-end encrypted · Zero server storage",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                     color = ChitTextPrimary,
                                 )
@@ -1030,8 +1087,13 @@ internal fun ChatThreadScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            val statusText = if (staged.kind != LocalMediaKind.IMAGE && staged.sizeBytes > 512L * 1024L) {
+                                "${SecureMediaVault.formatSize(staged.sizeBytes)} · Local vault only (>512 KB)"
+                            } else {
+                                "${SecureMediaVault.formatSize(staged.sizeBytes)} · E2EE ready · Zero backend storage"
+                            }
                             Text(
-                                text = "${SecureMediaVault.formatSize(staged.sizeBytes)} · Local encrypted only",
+                                text = statusText,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = ChitSuccess,
                             )
@@ -1099,7 +1161,7 @@ internal fun ChatThreadScreen(
                         placeholder = {
                             Text(
                                 text = if (pendingAttachment != null) {
-                                    "Add caption (kept off server if blank)…"
+                                    "Add a caption (optional)…"
                                 } else {
                                     "Message ${conversation.peer.displayTitle}…"
                                 },
@@ -1496,7 +1558,7 @@ private fun MessageBubble(
                                     modifier = Modifier.size(11.dp),
                                 )
                                 Text(
-                                    text = "Device vault",
+                                    text = "E2EE · Zero server storage",
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
                                     color = Color.White,
                                 )
@@ -1566,7 +1628,7 @@ private fun MessageBubble(
                             color = ChitTextPrimary.copy(alpha = if (isMine) 0.68f else 0.56f),
                         )
                     }
-                    if (isMine && message.body.isNotBlank()) {
+                    if (isMine) {
                         when (message.deliveryStatus) {
                             MessageDeliveryStatus.SENDING -> {
                                 Icon(
@@ -1679,14 +1741,16 @@ internal fun mergeServerMessages(
         byKey[key] = if (localAtt != null) msg.copy(localAttachment = localAtt) else msg
     }
 
-    // Preserve optimistic SENDING / FAILED messages and device-only secure media entries
+    // Preserve optimistic SENDING / FAILED messages and E2EE / local media entries
     localMessages.forEach { local ->
         val key = local.clientMsgId.ifBlank { local.id }
         val existsById = serverMessages.any { it.id == local.id }
         val existsByClient = local.clientMsgId.isNotBlank() && serverMessages.any { it.clientMsgId == local.clientMsgId }
-        val isLocalOnlyMedia = local.id.startsWith("local_media_") || (local.localAttachment != null && local.body.isBlank())
+        val isLocalMedia = local.id.startsWith("local_media_") ||
+            local.id.startsWith("e2ee_") ||
+            local.localAttachment != null
         if (!existsById && !existsByClient &&
-            (isLocalOnlyMedia ||
+            (isLocalMedia ||
                 local.deliveryStatus == MessageDeliveryStatus.SENDING ||
                 local.deliveryStatus == MessageDeliveryStatus.FAILED)
         ) {

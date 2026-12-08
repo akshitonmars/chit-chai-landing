@@ -57,6 +57,8 @@ import com.chitchai.app.data.AuthSessionStore
 import com.chitchai.app.data.ChatRealtimeEvent
 import com.chitchai.app.data.DirectChatRealtimeClient
 import com.chitchai.app.data.DirectConversation
+import com.chitchai.app.data.E2eeCryptoManager
+import com.chitchai.app.data.E2eeMediaCoordinator
 import com.chitchai.app.data.LocalChatCache
 import com.chitchai.app.data.SecureMediaVault
 import com.chitchai.app.data.UserProfile
@@ -139,6 +141,9 @@ private fun ChitChaiApp(
     val sessionStore = remember(context) { AuthSessionStore(context) }
     val chatCache = remember(context) { LocalChatCache(context) }
     val realtimeClient = remember { DirectChatRealtimeClient() }
+    val e2eeCoordinator = remember(context, realtimeClient, chatCache) {
+        E2eeMediaCoordinator(context.applicationContext, realtimeClient, chatCache)
+    }
     val refreshMutex = remember { Mutex() }
 
     var activeSession by remember { mutableStateOf(sessionStore.loadSession()) }
@@ -152,7 +157,10 @@ private fun ChitChaiApp(
     var unreadChatCount by rememberSaveable { mutableIntStateOf(0) }
 
     DisposableEffect(Unit) {
-        onDispose { realtimeClient.disconnect() }
+        onDispose {
+            e2eeCoordinator.stop()
+            realtimeClient.disconnect()
+        }
     }
 
     // Handle chitchai://auth-callback deep link from email confirmation links
@@ -228,9 +236,11 @@ private fun ChitChaiApp(
 
     fun signOut() {
         val token = activeSession?.accessToken.orEmpty()
+        e2eeCoordinator.stop()
         realtimeClient.disconnect()
         chatCache.clearAll()
         SecureMediaVault.clearAll(context)
+        E2eeCryptoManager.clear(context)
         sessionStore.clearSession()
         activeSession = null
         activeProfile = null
@@ -271,10 +281,12 @@ private fun ChitChaiApp(
         if (isReadyForApp && sess != null) {
             realtimeClient.onRefreshSession = { force -> ensureValidSession(force) }
             realtimeClient.connect(sess)
+            e2eeCoordinator.start(sess.userId)
             unreadChatCount = chatCache.loadConversations(sess.userId).sumOf { conv ->
                 if (conv.lastMessageSenderId != sess.userId) conv.unreadCount else 0
             }
         } else {
+            e2eeCoordinator.stop()
             realtimeClient.onRefreshSession = null
             realtimeClient.disconnect()
         }
@@ -398,6 +410,7 @@ private fun ChitChaiApp(
                                     session = activeSession!!,
                                     profile = activeProfile!!,
                                     realtimeClient = realtimeClient,
+                                    e2eeCoordinator = e2eeCoordinator,
                                     activeConversation = activeConversation,
                                     onSelectConversation = { activeConversation = it },
                                     onEnsureValidSession = { force -> ensureValidSession(force) },

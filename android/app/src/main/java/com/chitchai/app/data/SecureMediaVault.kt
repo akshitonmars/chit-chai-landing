@@ -85,6 +85,7 @@ object SecureMediaVault {
             val kind = preferredKind ?: when {
                 mimeType.startsWith("image/") -> LocalMediaKind.IMAGE
                 mimeType.startsWith("video/") -> LocalMediaKind.VIDEO
+                looksLikeImageUri(resolver, uri) -> LocalMediaKind.IMAGE
                 else -> LocalMediaKind.DOCUMENT
             }
 
@@ -122,6 +123,71 @@ object SecureMediaVault {
                 label = safeLabel,
                 encryptedFileName = encFileName,
             )
+        }.getOrNull()
+    }
+
+    suspend fun importDecryptedBytes(
+        context: Context,
+        bytes: ByteArray,
+        kind: LocalMediaKind,
+        mimeType: String,
+        label: String,
+        attachmentId: String = UUID.randomUUID().toString(),
+    ): LocalMediaAttachment? = withContext(Dispatchers.IO) {
+        if (bytes.isEmpty()) return@withContext null
+        runCatching {
+            val encFileName = encryptAndStore(context, bytes)
+            LocalMediaAttachment(
+                id = attachmentId,
+                kind = kind,
+                mimeType = mimeType,
+                sizeBytes = bytes.size.toLong(),
+                label = label,
+                encryptedFileName = encFileName,
+            )
+        }.getOrNull()
+    }
+
+    suspend fun prepareWireMediaBytes(
+        context: Context,
+        attachment: LocalMediaAttachment,
+        maxImageBytes: Int = 220 * 1024,
+        maxOtherBytes: Int = 512 * 1024,
+    ): ByteArray? = withContext(Dispatchers.IO) {
+        val raw = decryptBytes(context, attachment) ?: return@withContext null
+        if (attachment.kind != LocalMediaKind.IMAGE) {
+            return@withContext if (raw.size <= maxOtherBytes) raw else null
+        }
+        if (raw.size <= maxImageBytes) return@withContext raw
+
+        runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
+            val original = BitmapFactory.decodeByteArray(raw, 0, raw.size) ?: return@runCatching null
+            var candidate: ByteArray? = null
+            val targets = listOf(1080 to 78, 880 to 72, 720 to 62)
+            for ((maxDim, quality) in targets) {
+                val maxSide = maxOf(original.width, original.height).coerceAtLeast(1)
+                val scaled = if (maxSide > maxDim) {
+                    val scale = maxDim.toFloat() / maxSide.toFloat()
+                    Bitmap.createScaledBitmap(
+                        original,
+                        (original.width * scale).toInt().coerceAtLeast(1),
+                        (original.height * scale).toInt().coerceAtLeast(1),
+                        true,
+                    )
+                } else {
+                    original
+                }
+                val baos = ByteArrayOutputStream()
+                scaled.compress(Bitmap.CompressFormat.JPEG, quality, baos)
+                if (scaled !== original) scaled.recycle()
+                val attempt = baos.toByteArray()
+                candidate = attempt
+                if (attempt.size <= maxImageBytes) break
+            }
+            original.recycle()
+            candidate
         }.getOrNull()
     }
 
@@ -282,4 +348,15 @@ object SecureMediaVault {
             }
         }.getOrNull()?.takeIf { it.isNotBlank() }
     }
+
+    private fun looksLikeImageUri(
+        resolver: android.content.ContentResolver,
+        uri: Uri,
+    ): Boolean = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, bounds)
+        }
+        bounds.outWidth > 0 && bounds.outHeight > 0
+    }.getOrDefault(false)
 }

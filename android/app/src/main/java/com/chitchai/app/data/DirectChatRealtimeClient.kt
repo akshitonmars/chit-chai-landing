@@ -37,11 +37,37 @@ sealed interface ChatRealtimeEvent {
     data class TypingReceived(val conversationId: String, val senderId: String) : ChatRealtimeEvent
     data object InboxSyncRequested : ChatRealtimeEvent
     data class ThreadSyncRequested(val conversationId: String) : ChatRealtimeEvent
+    data class E2eePubKeyReceived(
+        val conversationId: String,
+        val senderId: String,
+        val pubKeyB64: String,
+        val isRequest: Boolean,
+    ) : ChatRealtimeEvent
+    data class E2eeMediaChunkReceived(
+        val msgId: String,
+        val conversationId: String,
+        val senderId: String,
+        val recipientId: String,
+        val createdAt: String,
+        val chunkIndex: Int,
+        val totalChunks: Int,
+        val dataChunk: String,
+        val ephemeralPubB64: String,
+        val ivB64: String,
+        val contextInfo: String,
+    ) : ChatRealtimeEvent
+    data class E2eeMediaAckReceived(
+        val msgId: String,
+        val conversationId: String,
+        val senderId: String,
+    ) : ChatRealtimeEvent
+    data class E2eeMediaUpdated(val conversationId: String) : ChatRealtimeEvent
 }
 
 /**
  * Persistent Supabase Realtime Phoenix v1 WebSocket + REST Broadcast client for instant
- * 1-on-1 direct messaging, live typing indicators, read receipts, and automatic Postgres sync.
+ * 1-on-1 direct messaging, live typing indicators, read receipts, Postgres sync, and
+ * ephemeral zero-backend E2EE media frames.
  */
 class DirectChatRealtimeClient {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -52,7 +78,7 @@ class DirectChatRealtimeClient {
     private val _connectionState = MutableStateFlow(RealtimeConnectionState.DISCONNECTED)
     val connectionState: StateFlow<RealtimeConnectionState> = _connectionState.asStateFlow()
 
-    private val _events = MutableSharedFlow<ChatRealtimeEvent>(extraBufferCapacity = 64)
+    private val _events = MutableSharedFlow<ChatRealtimeEvent>(extraBufferCapacity = 128)
     val events: SharedFlow<ChatRealtimeEvent> = _events.asSharedFlow()
 
     @Volatile
@@ -84,6 +110,10 @@ class DirectChatRealtimeClient {
     private var reconnectJob: Job? = null
     private var connectJob: Job? = null
     private var reconnectAttempt = 0
+
+    fun emitLocalEvent(event: ChatRealtimeEvent) {
+        _events.tryEmit(event)
+    }
 
     fun connect(session: UserSession) {
         val previousUser = currentSession?.userId
@@ -169,9 +199,7 @@ class DirectChatRealtimeClient {
             )
         }
 
-        // Recipient's inbox topic is not joined by the sender, so deliver via Supabase
-        // Realtime REST broadcast (and include dm subtopic if WS join is still settling).
-        val restMessages = mutableListOf<Triple<String, String, JSONObject>>(
+        val restMessages = mutableListOf(
             Triple("inbox:${message.recipientId}", "inbox_message", payloadObj)
         )
         if (!dmJoinedOverWs) {
@@ -202,6 +230,116 @@ class DirectChatRealtimeClient {
                 .put("conversation_id", conversationId)
                 .put("reader_id", readerId)
                 .put("read_at", readAtIso),
+        )
+    }
+
+    fun broadcastE2eePubKey(
+        conversationId: String,
+        senderId: String,
+        recipientId: String,
+        pubKeyB64: String,
+        isRequest: Boolean,
+    ) {
+        val payload = JSONObject()
+            .put("conversation_id", conversationId)
+            .put("sender_id", senderId)
+            .put("recipient_id", recipientId)
+            .put("pub_key", pubKeyB64)
+            .put("is_request", isRequest)
+
+        val items = mutableListOf(
+            Triple("inbox:$recipientId", "e2ee_pubkey", payload),
+        )
+        val dmTopic = "realtime:dm:$conversationId"
+        if (socket != null && _connectionState.value == RealtimeConnectionState.CONNECTED && joinedTopics.contains(dmTopic)) {
+            sendBroadcast(topic = dmTopic, eventName = "e2ee_pubkey", data = payload)
+        } else if (conversationId.isNotBlank()) {
+            items.add(Triple("dm:$conversationId", "e2ee_pubkey", payload))
+        }
+        sendBroadcastBatchOverRest(items)
+    }
+
+    suspend fun broadcastE2eeMediaChunks(
+        msgId: String,
+        conversationId: String,
+        senderId: String,
+        recipientId: String,
+        createdAt: String,
+        ephemeralPubB64: String,
+        ivB64: String,
+        contextInfo: String,
+        chunks: List<String>,
+    ): Boolean {
+        if (chunks.isEmpty()) return false
+        val session = currentSession ?: return false
+        val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
+        val anonKey = BuildConfig.SUPABASE_ANON_KEY.trim()
+        if (baseUrl.isEmpty() || anonKey.isEmpty()) return false
+
+        val activeSess = onRefreshSession?.invoke(false)?.also { currentSession = it } ?: session
+        val total = chunks.size
+
+        // Send in batches of up to 4 frames per HTTP request so large photos stream rapidly
+        // without exceeding HTTP/Realtime batch limits.
+        var idx = 0
+        while (idx < total) {
+            val batchEnd = (idx + 4).coerceAtMost(total)
+            val messagesArr = JSONArray()
+            for (i in idx until batchEnd) {
+                val framePayload = JSONObject()
+                    .put("msg_id", msgId)
+                    .put("conversation_id", conversationId)
+                    .put("sender_id", senderId)
+                    .put("recipient_id", recipientId)
+                    .put("created_at", createdAt)
+                    .put("chunk_idx", i)
+                    .put("total_chunks", total)
+                    .put("data_chunk", chunks[i])
+                    .put("eph_pub", if (i == 0) ephemeralPubB64 else "")
+                    .put("iv", if (i == 0) ivB64 else "")
+                    .put("ctx", if (i == 0) contextInfo else "")
+
+                messagesArr.put(
+                    JSONObject()
+                        .put("topic", "inbox:$recipientId")
+                        .put("event", "e2ee_media_chunk")
+                        .put("payload", framePayload)
+                        .put("private", false),
+                )
+            }
+
+            val ok = runCatching {
+                val body = JSONObject().put("messages", messagesArr).toString()
+                val req = Request.Builder()
+                    .url("$baseUrl/realtime/v1/api/broadcast")
+                    .header("apikey", anonKey)
+                    .header("Authorization", "Bearer ${activeSess.accessToken}")
+                    .header("Content-Type", "application/json")
+                    .post(body.toRequestBody(jsonMediaType))
+                    .build()
+                DirectChatClient.httpClient.newCall(req).execute().use { resp ->
+                    resp.isSuccessful
+                }
+            }.getOrDefault(false)
+
+            if (!ok) return false
+            idx = batchEnd
+        }
+        return true
+    }
+
+    fun broadcastE2eeMediaAck(
+        msgId: String,
+        conversationId: String,
+        senderId: String,
+        recipientId: String,
+    ) {
+        val payload = JSONObject()
+            .put("msg_id", msgId)
+            .put("conversation_id", conversationId)
+            .put("sender_id", senderId)
+        sendBroadcastBatchOverRest(
+            listOf(Triple("inbox:$recipientId", "e2ee_media_ack", payload)),
         )
     }
 
@@ -554,6 +692,68 @@ class DirectChatRealtimeClient {
                         val readAt = inner.optString("read_at", ChatTimeFormatter.nowIsoUtc())
                         if (convId.isNotBlank() && readerId.isNotBlank() && readerId != currentSession?.userId) {
                             _events.tryEmit(ChatRealtimeEvent.ConversationRead(convId, readerId, readAt))
+                        }
+                    }
+                    "e2ee_pubkey" -> {
+                        val convId = inner.optString("conversation_id", "")
+                        val senderId = inner.optString("sender_id", "")
+                        val pubKey = inner.optString("pub_key", "")
+                        val isRequest = inner.optBoolean("is_request", false)
+                        if (senderId.isNotBlank() && senderId != currentSession?.userId && pubKey.isNotBlank()) {
+                            _events.tryEmit(
+                                ChatRealtimeEvent.E2eePubKeyReceived(
+                                    conversationId = convId,
+                                    senderId = senderId,
+                                    pubKeyB64 = pubKey,
+                                    isRequest = isRequest,
+                                ),
+                            )
+                        }
+                    }
+                    "e2ee_media_chunk" -> {
+                        val msgId = inner.optString("msg_id", "")
+                        val convId = inner.optString("conversation_id", "")
+                        val senderId = inner.optString("sender_id", "")
+                        val recipientId = inner.optString("recipient_id", "")
+                        val createdAt = inner.optString("created_at", ChatTimeFormatter.nowIsoUtc())
+                        val chunkIdx = inner.optInt("chunk_idx", -1)
+                        val totalChunks = inner.optInt("total_chunks", 0)
+                        val dataChunk = inner.optString("data_chunk", "")
+                        val ephPub = inner.optString("eph_pub", "")
+                        val iv = inner.optString("iv", "")
+                        val ctx = inner.optString("ctx", "")
+                        if (msgId.isNotBlank() && convId.isNotBlank() && senderId.isNotBlank() &&
+                            senderId != currentSession?.userId && chunkIdx >= 0 && totalChunks > 0 && dataChunk.isNotBlank()
+                        ) {
+                            _events.tryEmit(
+                                ChatRealtimeEvent.E2eeMediaChunkReceived(
+                                    msgId = msgId,
+                                    conversationId = convId,
+                                    senderId = senderId,
+                                    recipientId = recipientId,
+                                    createdAt = createdAt,
+                                    chunkIndex = chunkIdx,
+                                    totalChunks = totalChunks,
+                                    dataChunk = dataChunk,
+                                    ephemeralPubB64 = ephPub,
+                                    ivB64 = iv,
+                                    contextInfo = ctx,
+                                ),
+                            )
+                        }
+                    }
+                    "e2ee_media_ack" -> {
+                        val msgId = inner.optString("msg_id", "")
+                        val convId = inner.optString("conversation_id", "")
+                        val senderId = inner.optString("sender_id", "")
+                        if (msgId.isNotBlank() && convId.isNotBlank() && senderId != currentSession?.userId) {
+                            _events.tryEmit(
+                                ChatRealtimeEvent.E2eeMediaAckReceived(
+                                    msgId = msgId,
+                                    conversationId = convId,
+                                    senderId = senderId,
+                                ),
+                            )
                         }
                     }
                 }

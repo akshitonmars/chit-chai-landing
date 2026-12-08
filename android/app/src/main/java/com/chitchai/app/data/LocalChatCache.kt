@@ -1,12 +1,23 @@
 package com.chitchai.app.data
 
 import android.content.Context
+import com.chitchai.app.ui.screens.upsertSingleMessage
 import org.json.JSONArray
 import org.json.JSONObject
 
+data class PendingE2eeMediaItem(
+    val msgId: String,
+    val conversationId: String,
+    val senderId: String,
+    val recipientId: String,
+    val createdAt: String,
+    val caption: String,
+    val attachment: LocalMediaAttachment,
+)
+
 /**
  * Lightweight per-user local cache so existing conversations, recent messages,
- * and encrypted on-device media attachments appear instantaneously.
+ * encrypted on-device media attachments, and pending E2EE deliveries appear instantaneously.
  */
 class LocalChatCache(context: Context) {
     private val prefs = context.getSharedPreferences("chitchai_chat_cache_v1", Context.MODE_PRIVATE)
@@ -66,6 +77,7 @@ class LocalChatCache(context: Context) {
         prefs.edit().putString("convs_$userId", arr.toString()).apply()
     }
 
+    @Synchronized
     fun loadMessages(userId: String, conversationId: String): List<DirectMessage> {
         val raw = prefs.getString("msgs_${userId}_$conversationId", null) ?: return emptyList()
         val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
@@ -99,6 +111,7 @@ class LocalChatCache(context: Context) {
         }
     }
 
+    @Synchronized
     fun saveMessages(userId: String, conversationId: String, messages: List<DirectMessage>) {
         val arr = JSONArray()
         messages.takeLast(120).forEach { msg ->
@@ -113,25 +126,110 @@ class LocalChatCache(context: Context) {
                 .put("readAt", msg.readAt ?: "")
                 .put("status", msg.deliveryStatus.name)
             msg.localAttachment?.let { att ->
-                obj.put(
-                    "attachment",
-                    JSONObject()
-                        .put("id", att.id)
-                        .put("kind", att.kind.name)
-                        .put("mimeType", att.mimeType)
-                        .put("sizeBytes", att.sizeBytes)
-                        .put("label", att.label)
-                        .put("encryptedFileName", att.encryptedFileName),
-                )
+                obj.put("attachment", serializeAttachment(att))
             }
             arr.put(obj)
         }
         prefs.edit().putString("msgs_${userId}_$conversationId", arr.toString()).apply()
     }
 
+    @Synchronized
+    fun upsertMessage(userId: String, conversationId: String, message: DirectMessage) {
+        val current = loadMessages(userId, conversationId)
+        val updated = upsertSingleMessage(current, message)
+        saveMessages(userId, conversationId, updated)
+    }
+
+    @Synchronized
+    fun markOutgoingMediaSent(userId: String, conversationId: String, msgId: String) {
+        val current = loadMessages(userId, conversationId)
+        val updated = current.map { msg ->
+            if ((msg.id == msgId || msg.clientMsgId == msgId) && msg.deliveryStatus == MessageDeliveryStatus.SENDING) {
+                msg.copy(deliveryStatus = MessageDeliveryStatus.SENT)
+            } else {
+                msg
+            }
+        }
+        if (updated != current) {
+            saveMessages(userId, conversationId, updated)
+        }
+    }
+
+    @Synchronized
+    fun loadPendingE2eeMedia(userId: String): List<PendingE2eeMediaItem> {
+        val raw = prefs.getString("pending_e2ee_$userId", null) ?: return emptyList()
+        val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val msgId = obj.optString("msgId", "")
+                val convId = obj.optString("conversationId", "")
+                val senderId = obj.optString("senderId", "")
+                val recipientId = obj.optString("recipientId", "")
+                val createdAt = obj.optString("createdAt", "")
+                val caption = obj.optString("caption", "")
+                val att = obj.optJSONObject("attachment")?.let { parseAttachment(it) }
+                if (msgId.isNotBlank() && convId.isNotBlank() && recipientId.isNotBlank() && att != null) {
+                    add(
+                        PendingE2eeMediaItem(
+                            msgId = msgId,
+                            conversationId = convId,
+                            senderId = senderId,
+                            recipientId = recipientId,
+                            createdAt = createdAt,
+                            caption = caption,
+                            attachment = att,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    @Synchronized
+    fun enqueuePendingE2eeMedia(userId: String, item: PendingE2eeMediaItem) {
+        val current = loadPendingE2eeMedia(userId).filterNot { it.msgId == item.msgId }
+        savePendingE2eeMedia(userId, current + item)
+    }
+
+    @Synchronized
+    fun removePendingE2eeMedia(userId: String, msgId: String) {
+        val current = loadPendingE2eeMedia(userId)
+        val next = current.filterNot { it.msgId == msgId }
+        if (next.size != current.size) {
+            savePendingE2eeMedia(userId, next)
+        }
+    }
+
+    private fun savePendingE2eeMedia(userId: String, items: List<PendingE2eeMediaItem>) {
+        val arr = JSONArray()
+        items.takeLast(25).forEach { item ->
+            arr.put(
+                JSONObject()
+                    .put("msgId", item.msgId)
+                    .put("conversationId", item.conversationId)
+                    .put("senderId", item.senderId)
+                    .put("recipientId", item.recipientId)
+                    .put("createdAt", item.createdAt)
+                    .put("caption", item.caption)
+                    .put("attachment", serializeAttachment(item.attachment)),
+            )
+        }
+        prefs.edit().putString("pending_e2ee_$userId", arr.toString()).apply()
+    }
+
     fun clearAll() {
         prefs.edit().clear().apply()
     }
+
+    private fun serializeAttachment(att: LocalMediaAttachment): JSONObject =
+        JSONObject()
+            .put("id", att.id)
+            .put("kind", att.kind.name)
+            .put("mimeType", att.mimeType)
+            .put("sizeBytes", att.sizeBytes)
+            .put("label", att.label)
+            .put("encryptedFileName", att.encryptedFileName)
 
     private fun parseAttachment(obj: JSONObject): LocalMediaAttachment? {
         val id = obj.optString("id", "")
