@@ -5,8 +5,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Lightweight per-user local cache so existing conversations and recent messages
- * appear instantaneously when opening the Chat tab before network sync finishes.
+ * Lightweight per-user local cache so existing conversations, recent messages,
+ * and encrypted on-device media attachments appear instantaneously.
  */
 class LocalChatCache(context: Context) {
     private val prefs = context.getSharedPreferences("chitchai_chat_cache_v1", Context.MODE_PRIVATE)
@@ -74,7 +74,9 @@ class LocalChatCache(context: Context) {
                 val obj = arr.optJSONObject(i) ?: continue
                 val id = obj.optString("id", "")
                 val body = obj.optString("body", "")
-                if (id.isBlank() || body.isBlank()) continue
+                val attObj = obj.optJSONObject("attachment")
+                val attachment = attObj?.let { parseAttachment(it) }
+                if (id.isBlank() || (body.isBlank() && attachment == null)) continue
                 val readAt = obj.optString("readAt", "").takeIf { it.isNotBlank() }
                 val statusName = obj.optString("status", MessageDeliveryStatus.SENT.name)
                 val status = runCatching { MessageDeliveryStatus.valueOf(statusName) }
@@ -90,6 +92,7 @@ class LocalChatCache(context: Context) {
                         createdAt = obj.optString("createdAt", ""),
                         readAt = readAt,
                         deliveryStatus = status,
+                        localAttachment = attachment,
                     )
                 )
             }
@@ -98,24 +101,52 @@ class LocalChatCache(context: Context) {
 
     fun saveMessages(userId: String, conversationId: String, messages: List<DirectMessage>) {
         val arr = JSONArray()
-        messages.takeLast(100).forEach { msg ->
-            arr.put(
-                JSONObject()
-                    .put("id", msg.id)
-                    .put("conversationId", msg.conversationId)
-                    .put("senderId", msg.senderId)
-                    .put("recipientId", msg.recipientId)
-                    .put("body", msg.body)
-                    .put("clientMsgId", msg.clientMsgId)
-                    .put("createdAt", msg.createdAt)
-                    .put("readAt", msg.readAt ?: "")
-                    .put("status", msg.deliveryStatus.name)
-            )
+        messages.takeLast(120).forEach { msg ->
+            val obj = JSONObject()
+                .put("id", msg.id)
+                .put("conversationId", msg.conversationId)
+                .put("senderId", msg.senderId)
+                .put("recipientId", msg.recipientId)
+                .put("body", msg.body)
+                .put("clientMsgId", msg.clientMsgId)
+                .put("createdAt", msg.createdAt)
+                .put("readAt", msg.readAt ?: "")
+                .put("status", msg.deliveryStatus.name)
+            msg.localAttachment?.let { att ->
+                obj.put(
+                    "attachment",
+                    JSONObject()
+                        .put("id", att.id)
+                        .put("kind", att.kind.name)
+                        .put("mimeType", att.mimeType)
+                        .put("sizeBytes", att.sizeBytes)
+                        .put("label", att.label)
+                        .put("encryptedFileName", att.encryptedFileName),
+                )
+            }
+            arr.put(obj)
         }
         prefs.edit().putString("msgs_${userId}_$conversationId", arr.toString()).apply()
     }
 
     fun clearAll() {
         prefs.edit().clear().apply()
+    }
+
+    private fun parseAttachment(obj: JSONObject): LocalMediaAttachment? {
+        val id = obj.optString("id", "")
+        val encName = obj.optString("encryptedFileName", "")
+        if (id.isBlank() || encName.isBlank()) return null
+        val kind = runCatching {
+            LocalMediaKind.valueOf(obj.optString("kind", LocalMediaKind.IMAGE.name))
+        }.getOrDefault(LocalMediaKind.IMAGE)
+        return LocalMediaAttachment(
+            id = id,
+            kind = kind,
+            mimeType = obj.optString("mimeType", "application/octet-stream"),
+            sizeBytes = obj.optLong("sizeBytes", 0L),
+            label = obj.optString("label", "Private media"),
+            encryptedFileName = encName,
+        )
     }
 }

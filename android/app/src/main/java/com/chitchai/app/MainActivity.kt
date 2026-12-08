@@ -7,7 +7,13 @@ import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +58,7 @@ import com.chitchai.app.data.ChatRealtimeEvent
 import com.chitchai.app.data.DirectChatRealtimeClient
 import com.chitchai.app.data.DirectConversation
 import com.chitchai.app.data.LocalChatCache
+import com.chitchai.app.data.SecureMediaVault
 import com.chitchai.app.data.UserProfile
 import com.chitchai.app.data.UserSession
 import com.chitchai.app.ui.components.AppTab
@@ -223,6 +230,7 @@ private fun ChitChaiApp(
         val token = activeSession?.accessToken.orEmpty()
         realtimeClient.disconnect()
         chatCache.clearAll()
+        SecureMediaVault.clearAll(context)
         sessionStore.clearSession()
         activeSession = null
         activeProfile = null
@@ -364,8 +372,8 @@ private fun ChitChaiApp(
                             }
                         },
                 ) {
-                    // Ambient sampling plane for hero glass cards in Stalls, Discover, and Profile.
-                    if (showProfile || currentTab != AppTab.CHAT) {
+                    // Ambient sampling plane for hero glass cards in Discover and Profile.
+                    if (showProfile || currentTab == AppTab.DISCOVER) {
                         ChitAmbientBackdrop(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -388,15 +396,19 @@ private fun ChitChaiApp(
                                 AppTab.CHAT -> ChatScreen(
                                     contentPadding = contentPadding,
                                     session = activeSession!!,
+                                    profile = activeProfile!!,
                                     realtimeClient = realtimeClient,
                                     activeConversation = activeConversation,
                                     onSelectConversation = { activeConversation = it },
                                     onEnsureValidSession = { force -> ensureValidSession(force) },
                                     onUnreadTotalChanged = { unreadChatCount = it },
+                                    onOpenProfile = { showProfile = true },
                                 )
                                 AppTab.STALLS -> StallsScreen(
                                     contentPadding = contentPadding,
+                                    profile = activeProfile,
                                     liquidState = bgLiquidState,
+                                    onOpenProfile = { showProfile = true },
                                 )
                                 AppTab.DISCOVER -> DiscoverScreen(
                                     contentPadding = contentPadding,
@@ -407,7 +419,15 @@ private fun ChitChaiApp(
                     }
                 }
 
-                if (!isInsideChatThread) {
+                AnimatedVisibility(
+                    visible = !isInsideChatThread,
+                    enter = slideInVertically(tween(240)) { it } + fadeIn(tween(220)),
+                    exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(180)),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 18.dp)
+                        .padding(bottom = navigationInset + 12.dp),
+                ) {
                     ChitChaiBottomBar(
                         currentTab = currentTab,
                         profileIsOpen = showProfile,
@@ -418,10 +438,6 @@ private fun ChitChaiApp(
                             showProfile = false
                         },
                         onOpenProfile = { showProfile = true },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = 18.dp)
-                            .padding(bottom = navigationInset + 12.dp),
                     )
                 }
             }

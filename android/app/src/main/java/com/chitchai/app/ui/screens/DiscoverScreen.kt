@@ -49,7 +49,6 @@ import com.chitchai.app.data.ChitChaiRepository
 import com.chitchai.app.ui.components.ChitCard
 import com.chitchai.app.ui.components.SectionEyebrow
 import com.chitchai.app.ui.theme.ChitAccentText
-import com.chitchai.app.ui.theme.ChitSuccess
 import com.chitchai.app.ui.theme.ChitTextPrimary
 import com.chitchai.app.ui.theme.ChitTextSecondary
 import com.chitchai.app.ui.theme.chitFrostedGlass
@@ -252,20 +251,11 @@ fun DiscoverScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(ChitSuccess),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = stall.activity,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = ChitTextPrimary,
-                                )
-                            }
+                            Text(
+                                text = stall.activity,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = ChitTextPrimary,
+                            )
                             Text(
                                 text = "${stall.branches} Sub-Stalls · ${stall.keeper}",
                                 style = MaterialTheme.typography.labelSmall,

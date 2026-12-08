@@ -1,5 +1,6 @@
 package com.chitchai.app.data
 
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -51,6 +52,21 @@ enum class MessageDeliveryStatus {
     FAILED,
 }
 
+enum class LocalMediaKind {
+    IMAGE,
+    VIDEO,
+    DOCUMENT,
+}
+
+data class LocalMediaAttachment(
+    val id: String,
+    val kind: LocalMediaKind,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val label: String,
+    val encryptedFileName: String,
+)
+
 data class DirectMessage(
     val id: String,
     val conversationId: String,
@@ -65,6 +81,7 @@ data class DirectMessage(
     } else {
         MessageDeliveryStatus.SENT
     },
+    val localAttachment: LocalMediaAttachment? = null,
 )
 
 sealed interface ChatResult<out T> {
@@ -89,30 +106,60 @@ object ChatTimeFormatter {
 
     fun nowIsoUtc(): String = Instant.now().toString()
 
-    fun formatConversationTime(isoTimestamp: String?): String {
-        val instant = parseInstant(isoTimestamp) ?: return ""
-        val zone = ZoneId.systemDefault()
-        val zoned = instant.atZone(zone)
-        val today = LocalDate.now(zone)
-        val date = zoned.toLocalDate()
+    fun formatRelativeMinutesOrHours(
+        instant: Instant,
+        nowInstant: Instant = Instant.now(),
+    ): String {
+        val minutes = Duration.between(instant, nowInstant).toMinutes().coerceAtLeast(0L)
         return when {
-            date == today -> timeOnlyFormatter.format(zoned)
-            date == today.minusDays(1) -> "Yesterday"
-            date.year == today.year -> monthDayFormatter.format(zoned)
-            else -> fullDateFormatter.format(zoned)
+            minutes < 1L -> "now"
+            minutes < 60L -> "${minutes}min"
+            else -> "${minutes / 60L}h"
         }
     }
 
-    fun formatMessageTime(isoTimestamp: String?): String {
+    fun formatConversationTime(
+        isoTimestamp: String?,
+        nowInstant: Instant = Instant.now(),
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): String {
         val instant = parseInstant(isoTimestamp) ?: return ""
-        return timeOnlyFormatter.format(instant.atZone(ZoneId.systemDefault()))
+        val zoned = instant.atZone(zone)
+        val today = nowInstant.atZone(zone).toLocalDate()
+        val date = zoned.toLocalDate()
+        val clock = timeOnlyFormatter.format(zoned)
+        return when {
+            date == today -> formatRelativeMinutesOrHours(instant, nowInstant)
+            date == today.minusDays(1) -> "Yesterday · $clock"
+            date.year == today.year -> "${monthDayFormatter.format(zoned)} · $clock"
+            else -> "${fullDateFormatter.format(zoned)} · $clock"
+        }
     }
 
-    fun formatDayHeader(isoTimestamp: String?): String {
+    fun formatMessageTime(
+        isoTimestamp: String?,
+        nowInstant: Instant = Instant.now(),
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): String {
         val instant = parseInstant(isoTimestamp) ?: return ""
-        val zone = ZoneId.systemDefault()
+        val zoned = instant.atZone(zone)
+        val today = nowInstant.atZone(zone).toLocalDate()
+        val date = zoned.toLocalDate()
+        return if (date == today) {
+            formatRelativeMinutesOrHours(instant, nowInstant)
+        } else {
+            timeOnlyFormatter.format(zoned)
+        }
+    }
+
+    fun formatDayHeader(
+        isoTimestamp: String?,
+        nowInstant: Instant = Instant.now(),
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): String {
+        val instant = parseInstant(isoTimestamp) ?: return ""
         val date = instant.atZone(zone).toLocalDate()
-        val today = LocalDate.now(zone)
+        val today = nowInstant.atZone(zone).toLocalDate()
         return when {
             date == today -> "Today"
             date == today.minusDays(1) -> "Yesterday"
@@ -121,8 +168,60 @@ object ChatTimeFormatter {
         }
     }
 
-    fun dayKey(isoTimestamp: String?): String {
+    fun dayKey(
+        isoTimestamp: String?,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): String {
         val instant = parseInstant(isoTimestamp) ?: return ""
-        return instant.atZone(ZoneId.systemDefault()).toLocalDate().toString()
+        return instant.atZone(zone).toLocalDate().toString()
+    }
+}
+
+object ChatGreetingFormatter {
+    fun timeGreeting(hourOfDay: Int): String = when (hourOfDay) {
+        in 5..11 -> "Good Morning"
+        in 12..16 -> "Good Afternoon"
+        in 17..20 -> "Good Evening"
+        else -> "Good Night"
+    }
+
+    fun buildChatStatusBanner(
+        firstName: String,
+        conversations: List<DirectConversation>,
+        currentUserId: String,
+        hourOfDay: Int,
+    ): Pair<String, String> {
+        val cleanName = firstName.trim()
+        val unreadConvs = conversations.filter {
+            it.unreadCount > 0 && it.lastMessageSenderId != currentUserId
+        }
+        val totalUnread = unreadConvs.sumOf { it.unreadCount }
+
+        if (totalUnread == 0) {
+            val line1 = if (cleanName.isNotEmpty()) "${timeGreeting(hourOfDay)} $cleanName" else timeGreeting(hourOfDay)
+            val line2 = if (conversations.isEmpty()) {
+                "You got no unread chats yet"
+            } else {
+                "You got no unread chats"
+            }
+            return line1 to line2
+        }
+
+        if (unreadConvs.size == 1) {
+            val conv = unreadConvs.first()
+            val senderFirst = conv.peer.displayTitle.trim()
+                .substringBefore(" ")
+                .ifBlank { conv.peer.displayTitle }
+            return "Hey there," to "Hurry up! You got $totalUnread unread from $senderFirst."
+        }
+
+        val topConv = unreadConvs.first()
+        val topSenderFirst = topConv.peer.displayTitle.trim()
+            .substringBefore(" ")
+            .ifBlank { topConv.peer.displayTitle }
+        val others = unreadConvs.size - 1
+        val line1 = if (cleanName.isNotEmpty()) "Hey $cleanName," else "Hey there,"
+        val line2 = "Hurry up! You got $totalUnread unread from $topSenderFirst & $others other${if (others > 1) "s" else ""}."
+        return line1 to line2
     }
 }
