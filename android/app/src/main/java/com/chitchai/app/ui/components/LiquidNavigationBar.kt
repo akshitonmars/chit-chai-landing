@@ -116,7 +116,7 @@ internal fun ChitChaiBottomBar(
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
-                .height(60.dp)
+                .height(64.dp)
                 .shadow(
                     elevation = 14.dp,
                     shape = CircleShape,
@@ -150,7 +150,7 @@ internal fun ChitChaiBottomBar(
         ) {
             val innerPad = 5.dp
             val slotWidth = (maxWidth - innerPad * 2) / AppTab.entries.size
-            val lensHeight = 60.dp - innerPad * 2
+            val lensHeight = 64.dp - innerPad * 2
             val slotWidthPx = with(density) { slotWidth.toPx() }
 
             // Sliding Liquid Glass Lens refracting everything behind the bar,
@@ -236,7 +236,7 @@ internal fun ChitChaiBottomBar(
                                 imageVector = tab.icon,
                                 contentDescription = tab.label,
                                 tint = if (selected) ChitAccentText else ChitTextSecondary,
-                                modifier = Modifier.size(19.dp),
+                                modifier = Modifier.size(20.dp),
                             )
                             if (tab == AppTab.CHAT && unreadChatCount > 0) {
                                 Box(
@@ -279,18 +279,14 @@ internal fun ChitChaiBottomBar(
             slot = ProfileMediaSlot.PUBLIC_AVATAR,
             remoteUrl = profile?.avatarUrl.orEmpty(),
         )
-        val orbRingColor = when {
-            profileIsOpen && profilePhotoBitmap != null -> ChitAccent
-            profilePhotoBitmap != null -> Color.White.copy(alpha = 0.94f)
-            else -> Color.White.copy(alpha = 0.90f)
-        }
-        val orbRingWidth = if (profileIsOpen && profilePhotoBitmap != null) 2.2.dp else 1.2.dp
+        val innerPhotoRingColor = if (profileIsOpen) ChitAccent else Color.White.copy(alpha = 0.92f)
+        val innerPhotoRingWidth = if (profileIsOpen) 2.dp else 1.2.dp
 
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(56.dp)
                 .shadow(
-                    elevation = if (profileIsOpen) 13.dp else 9.dp,
+                    elevation = if (profileIsOpen) 15.dp else 11.dp,
                     shape = CircleShape,
                     clip = false,
                     ambientColor = Color.Black.copy(alpha = 0.10f),
@@ -307,7 +303,7 @@ internal fun ChitChaiBottomBar(
                     saturation = 1.18f
                     tint = if (profileIsOpen) ChitAccent.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.10f)
                 }
-                .border(orbRingWidth, orbRingColor, CircleShape)
+                .border(1.dp, Color.White.copy(alpha = 0.90f), CircleShape)
                 .clip(CircleShape)
                 .clickable {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -322,17 +318,16 @@ internal fun ChitChaiBottomBar(
                     contentDescription = "Profile",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(2.5.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
-                        .border(0.8.dp, Color.White.copy(alpha = 0.85f), CircleShape),
+                        .border(innerPhotoRingWidth, innerPhotoRingColor, CircleShape),
                 )
             } else {
                 Icon(
                     imageVector = Icons.Rounded.Person,
                     contentDescription = "Profile",
                     tint = if (profileIsOpen) ChitAccentText else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }
