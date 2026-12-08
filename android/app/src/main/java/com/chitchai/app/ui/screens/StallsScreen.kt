@@ -37,10 +37,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -429,7 +429,7 @@ fun StallsScreen(
                             ),
                             ChitGlassMenuAction(
                                 label = "View all stalls",
-                                icon = Icons.Rounded.Home,
+                                icon = Icons.Rounded.Storefront,
                                 onClick = {
                                     showMenuDropdown = false
                                     selectedCategory = StallCategoryFilter.ALL

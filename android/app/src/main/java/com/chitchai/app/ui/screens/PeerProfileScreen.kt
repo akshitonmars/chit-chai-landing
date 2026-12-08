@@ -30,10 +30,10 @@ import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LocationCity
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -466,7 +466,7 @@ fun PeerProfileScreen(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
-                                            imageVector = if (stall.isBranch) Icons.Rounded.AccountTree else Icons.Rounded.Home,
+                                            imageVector = if (stall.isBranch) Icons.Rounded.AccountTree else Icons.Rounded.Storefront,
                                             contentDescription = null,
                                             tint = ChitAccentText,
                                             modifier = Modifier.size(19.dp),

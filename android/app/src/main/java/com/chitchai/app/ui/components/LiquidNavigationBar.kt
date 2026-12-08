@@ -26,8 +26,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -73,7 +73,7 @@ internal enum class AppTab(
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
 ) {
     CHAT("Chat", Icons.Rounded.ChatBubbleOutline),
-    STALLS("Stalls", Icons.Rounded.Home),
+    STALLS("Stalls", Icons.Rounded.Storefront),
     DISCOVER("Discover", Icons.Rounded.Explore),
 }
 
