@@ -44,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -53,7 +54,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -240,114 +246,288 @@ fun ChitAmbientBackdrop(modifier: Modifier = Modifier) {
 }
 
 /**
- * Simple, light Chit Chai conversation wallpaper with airy gradients and delicate
- * botanical/wave geometry so messages stay crisp and glass chrome refracts subtle detail.
+ * WhatsApp-inspired doodle wallpaper reimagined in Chit Chai style:
+ * warm chai-parchment base layered with subtle tilted vector doodles (steaming chai cups,
+ * tea leaves, Stall awnings, branch nodes, speech bubbles, paper planes, and E2EE locks).
  */
 @Composable
 fun ChitConversationWallpaper(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxSize()
+            .clipToBounds()
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xFFFDFBF5),
-                        Color(0xFFF6F8FC),
-                        Color(0xFFFCF9F0),
+                        Color(0xFFFAF5EA),
+                        Color(0xFFF5EFE1),
+                        Color(0xFFF8F3E6),
                     ),
                 ),
             ),
     ) {
-        // Soft light orbs
+        // Gentle warm golden chai glow & soft mist bloom underneath doodles
         Box(
             modifier = Modifier
-                .align(Alignment.TopStart)
-                .offset(x = (-50).dp, y = 40.dp)
-                .size(240.dp)
-                .background(
-                    Brush.radialGradient(
-                        listOf(Color(0x4AFFDF78), Color.Transparent),
-                    ),
-                    CircleShape,
-                ),
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .offset(x = 60.dp, y = (-30).dp)
-                .size(250.dp)
-                .background(
-                    Brush.radialGradient(
-                        listOf(Color(0x388DC2E6), Color.Transparent),
-                    ),
-                    CircleShape,
-                ),
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .offset(x = (-20).dp, y = 40.dp)
+                .align(Alignment.TopEnd)
+                .offset(x = 40.dp, y = (-20).dp)
                 .size(280.dp)
                 .background(
                     Brush.radialGradient(
-                        listOf(Color(0x45FFE38A), Color.Transparent),
+                        listOf(Color(0x36FFD86B), Color.Transparent),
+                    ),
+                    CircleShape,
+                ),
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .offset(x = (-40).dp, y = 30.dp)
+                .size(270.dp)
+                .background(
+                    Brush.radialGradient(
+                        listOf(Color(0x288DC2E6), Color.Transparent),
                     ),
                     CircleShape,
                 ),
         )
 
-        // Subtle repeating light motif (fine dots + soft wave rings)
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val spacing = 36.dp.toPx()
-            val dotRadius = 1.25.dp.toPx()
-            val dotColor = ChitAccentText.copy(alpha = 0.065f)
-            val altDotColor = Color(0xFF5D89AD).copy(alpha = 0.06f)
+            val tileSize = 210.dp.toPx()
+            val u = 1.dp.toPx()
+            val strokeWidth = 1.35.dp.toPx()
+            val warmInk = Color(0xFF7A5A00).copy(alpha = 0.085f)
+            val darkInk = Color(0xFF3E382E).copy(alpha = 0.068f)
+            val accentDot = Color(0xFF8A6500).copy(alpha = 0.075f)
 
-            var row = 0
-            var y = spacing * 0.5f
-            while (y < size.height) {
-                var col = 0
-                var x = if (row % 2 == 0) spacing * 0.5f else spacing
-                while (x < size.width) {
-                    drawCircle(
-                        color = if ((row + col) % 3 == 0) altDotColor else dotColor,
-                        radius = dotRadius,
-                        center = Offset(x, y),
-                    )
-                    x += spacing
-                    col++
+            val cols = (size.width / tileSize).toInt() + 2
+            val rows = (size.height / tileSize).toInt() + 2
+
+            for (row in 0 until rows) {
+                val xStagger = if (row % 2 == 1) -tileSize * 0.48f else 0f
+                for (col in 0 until cols) {
+                    val ox = col * tileSize + xStagger
+                    val oy = row * tileSize
+
+                    translate(left = ox, top = oy) {
+                        // Row 0 of tile
+                        drawDoodleAt(32f * u, 30f * u, -14f) { drawChaiCupDoodle(u, warmInk, strokeWidth) }
+                        drawDoodleAt(106f * u, 26f * u, 11f) { drawChatBubblesDoodle(u, darkInk, strokeWidth) }
+                        drawDoodleAt(178f * u, 36f * u, -9f) { drawBranchTreeDoodle(u, warmInk, strokeWidth) }
+
+                        // Row 1 of tile
+                        drawDoodleAt(42f * u, 102f * u, 16f) { drawChaiLeafDoodle(u, darkInk, strokeWidth) }
+                        drawDoodleAt(114f * u, 98f * u, -12f) { drawPaperPlaneDoodle(u, warmInk, strokeWidth) }
+                        drawDoodleAt(182f * u, 108f * u, 10f) { drawLockDoodle(u, darkInk, strokeWidth) }
+
+                        // Row 2 of tile
+                        drawDoodleAt(30f * u, 174f * u, 8f) { drawSmileBubbleDoodle(u, darkInk, strokeWidth) }
+                        drawDoodleAt(104f * u, 178f * u, -13f) { drawStallCanopyDoodle(u, warmInk, strokeWidth) }
+                        drawDoodleAt(176f * u, 172f * u, 18f) { drawSparkleDoodle(u, warmInk, strokeWidth) }
+
+                        // Micro filler accents between doodles (dots & tiny swirls)
+                        drawCircle(accentDot, radius = 1.6f * u, center = Offset(70f * u, 64f * u))
+                        drawCircle(darkInk, radius = 1.4f * u, center = Offset(146f * u, 66f * u))
+                        drawCircle(accentDot, radius = 1.7f * u, center = Offset(74f * u, 140f * u))
+                        drawCircle(darkInk, radius = 1.5f * u, center = Offset(148f * u, 142f * u))
+                        drawCircle(accentDot, radius = 1.4f * u, center = Offset(12f * u, 138f * u))
+                        drawCircle(darkInk, radius = 1.5f * u, center = Offset(198f * u, 68f * u))
+                    }
                 }
-                y += spacing
-                row++
             }
-
-            // Delicate light sweeping lines
-            val wave1 = Path().apply {
-                moveTo(0f, size.height * 0.30f)
-                cubicTo(
-                    size.width * 0.35f,
-                    size.height * 0.22f,
-                    size.width * 0.65f,
-                    size.height * 0.38f,
-                    size.width,
-                    size.height * 0.28f,
-                )
-            }
-            val wave2 = Path().apply {
-                moveTo(0f, size.height * 0.68f)
-                cubicTo(
-                    size.width * 0.30f,
-                    size.height * 0.76f,
-                    size.width * 0.72f,
-                    size.height * 0.58f,
-                    size.width,
-                    size.height * 0.66f,
-                )
-            }
-            drawPath(wave1, color = ChitAccentText.copy(alpha = 0.055f), style = Stroke(1.3.dp.toPx()))
-            drawPath(wave2, color = Color(0xFF5D89AD).copy(alpha = 0.055f), style = Stroke(1.3.dp.toPx()))
         }
     }
+}
+
+private inline fun DrawScope.drawDoodleAt(
+    cx: Float,
+    cy: Float,
+    angleDeg: Float,
+    crossinline block: DrawScope.() -> Unit,
+) {
+    translate(left = cx, top = cy) {
+        rotate(degrees = angleDeg, pivot = Offset.Zero) {
+            block()
+        }
+    }
+}
+
+private fun DrawScope.drawChaiCupDoodle(u: Float, color: Color, sw: Float) {
+    val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val cup = Path().apply {
+        moveTo(-7f * u, -1f * u)
+        lineTo(7f * u, -1f * u)
+        lineTo(5f * u, 7f * u)
+        cubicTo(4.2f * u, 9.2f * u, -4.2f * u, 9.2f * u, -5f * u, 7f * u)
+        close()
+    }
+    drawPath(cup, color = color, style = stroke)
+
+    val handle = Path().apply {
+        moveTo(6.6f * u, 0.4f * u)
+        cubicTo(10.5f * u, 0.2f * u, 10.5f * u, 5.8f * u, 5.7f * u, 5.5f * u)
+    }
+    drawPath(handle, color = color, style = stroke)
+
+    val saucer = Path().apply {
+        moveTo(-9f * u, 10.5f * u)
+        quadraticTo(0f, 12.6f * u, 9f * u, 10.5f * u)
+    }
+    drawPath(saucer, color = color, style = stroke)
+
+    val steam1 = Path().apply {
+        moveTo(-2.6f * u, -3.5f * u)
+        cubicTo(-4.4f * u, -6f * u, -0.6f * u, -7.8f * u, -2.2f * u, -10.5f * u)
+    }
+    val steam2 = Path().apply {
+        moveTo(2.4f * u, -3.5f * u)
+        cubicTo(0.8f * u, -6f * u, 4.4f * u, -7.8f * u, 2.8f * u, -10.2f * u)
+    }
+    drawPath(steam1, color = color, style = stroke)
+    drawPath(steam2, color = color, style = stroke)
+}
+
+private fun DrawScope.drawChatBubblesDoodle(u: Float, color: Color, sw: Float) {
+    val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val main = Path().apply {
+        moveTo(-9f * u, -8f * u)
+        lineTo(3f * u, -8f * u)
+        quadraticTo(6f * u, -8f * u, 6f * u, -5f * u)
+        lineTo(6f * u, 1f * u)
+        quadraticTo(6f * u, 4f * u, 3f * u, 4f * u)
+        lineTo(-5f * u, 4f * u)
+        lineTo(-8.5f * u, 7f * u)
+        lineTo(-8f * u, 3.6f * u)
+        quadraticTo(-11f * u, 3f * u, -11f * u, 0.5f * u)
+        lineTo(-11f * u, -5f * u)
+        quadraticTo(-11f * u, -8f * u, -9f * u, -8f * u)
+        close()
+    }
+    drawPath(main, color = color, style = stroke)
+    drawLine(color, Offset(-7.2f * u, -3.5f * u), Offset(2f * u, -3.5f * u), strokeWidth = sw, cap = StrokeCap.Round)
+    drawLine(color, Offset(-7.2f * u, -0.2f * u), Offset(-0.5f * u, -0.2f * u), strokeWidth = sw, cap = StrokeCap.Round)
+
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(0.5f * u, 1.5f * u),
+        size = Size(10f * u, 7f * u),
+        cornerRadius = CornerRadius(3f * u, 3f * u),
+        style = stroke,
+    )
+}
+
+private fun DrawScope.drawBranchTreeDoodle(u: Float, color: Color, sw: Float) {
+    val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    drawLine(color, Offset(-5.5f * u, -6.5f * u), Offset(-5.5f * u, 6.5f * u), strokeWidth = sw, cap = StrokeCap.Round)
+    drawCircle(color, radius = 2.4f * u, center = Offset(-5.5f * u, -8.8f * u), style = stroke)
+    drawCircle(color, radius = 2.4f * u, center = Offset(-5.5f * u, 8.8f * u), style = stroke)
+
+    val branch = Path().apply {
+        moveTo(-5.5f * u, 1.5f * u)
+        cubicTo(-5.5f * u, -3.5f * u, 4.5f * u, -1.5f * u, 5.5f * u, -4.5f * u)
+    }
+    drawPath(branch, color = color, style = stroke)
+    drawCircle(color, radius = 2.4f * u, center = Offset(5.8f * u, -6.8f * u), style = stroke)
+
+    val subBranch = Path().apply {
+        moveTo(-5.5f * u, 3.5f * u)
+        cubicTo(-1f * u, 3.5f * u, 2f * u, 6f * u, 4.5f * u, 6.2f * u)
+    }
+    drawPath(subBranch, color = color, style = stroke)
+    drawCircle(color, radius = 2f * u, center = Offset(6.5f * u, 6.2f * u), style = stroke)
+}
+
+private fun DrawScope.drawChaiLeafDoodle(u: Float, color: Color, sw: Float) {
+    val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val leaf = Path().apply {
+        moveTo(-7f * u, 7f * u)
+        cubicTo(-9.5f * u, -2f * u, -1.5f * u, -9.5f * u, 8.5f * u, -8.5f * u)
+        cubicTo(9.5f * u, 1.5f * u, 2f * u, 9.5f * u, -7f * u, 7f * u)
+        close()
+    }
+    drawPath(leaf, color = color, style = stroke)
+    drawLine(color, Offset(-9f * u, 9f * u), Offset(5f * u, -5f * u), strokeWidth = sw, cap = StrokeCap.Round)
+    drawLine(color, Offset(-1.5f * u, 1.5f * u), Offset(-2.5f * u, -3f * u), strokeWidth = sw * 0.85f, cap = StrokeCap.Round)
+    drawLine(color, Offset(1f * u, -1f * u), Offset(5f * u, 0.2f * u), strokeWidth = sw * 0.85f, cap = StrokeCap.Round)
+}
+
+private fun DrawScope.drawPaperPlaneDoodle(u: Float, color: Color, sw: Float) {
+    val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val plane = Path().apply {
+        moveTo(9.5f * u, -5.5f * u)
+        lineTo(-9.5f * u, -0.5f * u)
+        lineTo(-2f * u, 2.8f * u)
+        lineTo(1.2f * u, 8.5f * u)
+        close()
+    }
+    drawPath(plane, color = color, style = stroke)
+    drawLine(color, Offset(-2f * u, 2.8f * u), Offset(9.5f * u, -5.5f * u), strokeWidth = sw, cap = StrokeCap.Round)
+}
+
+private fun DrawScope.drawLockDoodle(u: Float, color: Color, sw: Float) {
+    val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(-7f * u, -1f * u),
+        size = Size(14f * u, 10.5f * u),
+        cornerRadius = CornerRadius(3f * u, 3f * u),
+        style = stroke,
+    )
+    val shackle = Path().apply {
+        moveTo(-4f * u, -1f * u)
+        lineTo(-4f * u, -4.8f * u)
+        cubicTo(-4f * u, -9.2f * u, 4f * u, -9.2f * u, 4f * u, -4.8f * u)
+        lineTo(4f * u, -1f * u)
+    }
+    drawPath(shackle, color = color, style = stroke)
+    drawCircle(color, radius = 1.4f * u, center = Offset(0f, 3.8f * u))
+}
+
+private fun DrawScope.drawSmileBubbleDoodle(u: Float, color: Color, sw: Float) {
+    val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    drawCircle(color, radius = 8.8f * u, center = Offset.Zero, style = stroke)
+    drawCircle(color, radius = 1.1f * u, center = Offset(-2.8f * u, -1.8f * u))
+    drawCircle(color, radius = 1.1f * u, center = Offset(2.8f * u, -1.8f * u))
+    drawArc(
+        color = color,
+        startAngle = 22f,
+        sweepAngle = 136f,
+        useCenter = false,
+        topLeft = Offset(-4.5f * u, -1.5f * u),
+        size = Size(9f * u, 6.2f * u),
+        style = stroke,
+    )
+}
+
+private fun DrawScope.drawStallCanopyDoodle(u: Float, color: Color, sw: Float) {
+    val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val roof = Path().apply {
+        moveTo(-7.5f * u, -7.5f * u)
+        lineTo(7.5f * u, -7.5f * u)
+        lineTo(9.8f * u, -2f * u)
+        lineTo(-9.8f * u, -2f * u)
+        close()
+    }
+    drawPath(roof, color = color, style = stroke)
+    drawLine(color, Offset(-7.2f * u, -2f * u), Offset(-7.2f * u, 8f * u), strokeWidth = sw, cap = StrokeCap.Round)
+    drawLine(color, Offset(7.2f * u, -2f * u), Offset(7.2f * u, 8f * u), strokeWidth = sw, cap = StrokeCap.Round)
+    drawLine(color, Offset(-9f * u, 3.5f * u), Offset(9f * u, 3.5f * u), strokeWidth = sw, cap = StrokeCap.Round)
+    drawLine(color, Offset(-9f * u, 8f * u), Offset(9f * u, 8f * u), strokeWidth = sw, cap = StrokeCap.Round)
+}
+
+private fun DrawScope.drawSparkleDoodle(u: Float, color: Color, sw: Float) {
+    val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val star = Path().apply {
+        moveTo(0f, -8.5f * u)
+        quadraticTo(0.8f * u, -0.8f * u, 8.5f * u, 0f)
+        quadraticTo(0.8f * u, 0.8f * u, 0f, 8.5f * u)
+        quadraticTo(-0.8f * u, 0.8f * u, -8.5f * u, 0f)
+        quadraticTo(-0.8f * u, -0.8f * u, 0f, -8.5f * u)
+        close()
+    }
+    drawPath(star, color = color, style = stroke)
+    drawCircle(color, radius = 1.3f * u, center = Offset(7.5f * u, -7f * u))
+    drawCircle(color, radius = 1.1f * u, center = Offset(-7.2f * u, 6.8f * u))
 }
 
 /**
