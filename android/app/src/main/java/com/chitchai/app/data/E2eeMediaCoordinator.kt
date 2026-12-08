@@ -131,7 +131,7 @@ class E2eeMediaCoordinator(
                 conversationId = conversationId,
                 senderId = uid,
                 recipientId = peerUserId,
-                pubKeyB64 = pubKeyB64,
+                pubKeyB64 = pubB64,
                 isRequest = requestPeerKey,
             )
         }
